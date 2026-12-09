@@ -36,8 +36,12 @@ class OCX:
                      " - 32비트 파이썬(py -3.10-32)으로 실행해야 합니다.")
         self.x.OnEventConnect.connect(lambda err: self._done(err))
         self.x.OnReceiveTrData.connect(self._on_tr)
-        self.x.OnReceiveMsg.connect(lambda scr, rq, tr, msg: setattr(self, "msg", msg))
+        self.x.OnReceiveMsg.connect(self._on_msg)
         self.loop, self.res, self.last, self.msg = None, None, 0.0, ""
+
+    def _on_msg(self, scr, rq, tr, msg):
+        self.msg = msg
+        C.log(f"키움 메시지 [{tr}] {msg}")
 
     def call(self, sig, *a):
         return self.x.dynamicCall(sig, *a)
@@ -176,6 +180,15 @@ def main():
         th = C.themes_today(k.themes)
         C.publish(snapshot(k), th, gh, dry)
 
+    if "--probe" in sys.argv:   # 점검: 가장 단순한 조회(삼성전자 기본정보)가 되는지
+        for trc, rq, inp, f in [("opt10001", "기본정보", {"종목코드": "005930"}, ["종목명", "현재가", "거래대금"]),
+                                ("opt10032", "거래대금상위", {"시장구분": "000", "관리종목포함": "0", "거래소구분": "1"}, ["종목명", "거래대금"])]:
+            try:
+                rows = k.tr(trc, rq, inp, f)
+                C.log(f"[점검] {trc} 성공 {len(rows)}줄: {rows[:2]}")
+            except Exception as e:
+                C.log(f"[점검] {trc} 실패: {e}")
+        return
     if "--once" in sys.argv:
         once()
         return
