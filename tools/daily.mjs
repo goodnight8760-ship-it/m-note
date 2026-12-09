@@ -1,17 +1,36 @@
-// 장 마감 기록: live-data 의 오늘 파일로 15:30 레이더·수급패턴을 계산해 history-data/history.json 에 쌓음
+// 장 마감 기록: live-data 의 오늘 파일로 15:30 레이더·수급패턴·특징주·신고가·지수·수급을 계산해 history-data/history.json 에 쌓음
 import { pushFiles, readJson } from "./lib.mjs";
 await import("../radar.js");
-const R0 = globalThis.Radar;
+const RD = globalThis.Radar;
+const ETF = /KODEX|TIGER|KBSTAR|RISE|ACE|SOL |HANARO|KOSEF|ARIRANG|PLUS|ETN|레버리지|인버스|선물|액티브/;
 const lt = await readJson("live-data", "live/latest.json");
 if (!lt) { console.log("live 데이터 없음"); process.exit(0); }
 const [day, th] = await Promise.all([readJson("live-data", `live/${lt.date}.json`), readJson("live-data", "live/themes.json")]);
-const R = R0.build(day, th?.themes || {}, { t: "15:30" });
+const T = th?.themes || {};
+const R = RD.build(day, T, { t: "15:30" });
 if (!R) process.exit(0);
+const snaps = day.snaps.filter((x) => x.t <= "15:35");
+const last = snaps[snaps.length - 1];
+const lastWith = (k) => [...snaps].reverse().find((x) => x[k] && Object.keys(x[k]).length)?.[k] || null;
+// 특징주: 상한가 + 15%↑이면서 대금 300억↑ (ETF 제외)
+const seen = new Set(), feats = [];
+for (const r of [...(day.limits || []).map((x) => [x[0], x[1], x[2], null]), ...last.s, ...(last.up || [])]) {
+  if (seen.has(r[0]) || ETF.test(r[1])) continue;
+  if (r[2] >= 29.5 || (r[2] >= 15 && r[3] >= 300)) { seen.add(r[0]); feats.push([r[0], r[1], r[2], r[3] == null ? null : Math.round(r[3])]); }
+}
+const amtOf = new Map(last.s.concat(last.up || []).map((r) => [r[0], r[3]]));
+for (const f of feats) if (f[3] == null && amtOf.has(f[0])) f[3] = Math.round(amtOf.get(f[0]));
+feats.sort((a, b) => b[2] - a[2]);
 const hist = (await readJson("history-data", "history.json")) || { days: {} };
 hist.days[lt.date] = {
   t: R.t,
   themes: R.themes.slice(0, 6).map((g) => [g.name, Math.round(g.sum), g.stocks.slice(0, 6).map((s) => [s.code, s.name, s.rate, Math.round(s.amt)])]),
   patterns: Object.fromEntries(Object.entries(R.patterns).map(([k, v]) => [k, v.slice(0, 15).map((x) => x.name)])),
   pmIn: R.pmIn.slice(0, 10).map((s) => [s.code, s.name, s.rate, Math.round(s.aft)]),
+  feats: feats.slice(0, 30),
+  highs: (day.highs || []).slice(0, 40).map((h) => [h[0], h[1], h[2], amtOf.has(h[0]) ? Math.round(amtOf.get(h[0])) : null]),
+  idx: lastWith("idx"),
+  inv: lastWith("inv"),
+  alerts: RD.alerts(day, T, "15:30").slice(-40),
 };
 pushFiles("history-data", { "history.json": hist });

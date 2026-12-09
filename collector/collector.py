@@ -187,6 +187,55 @@ def snapshot(k):
     return {"t": now().strftime("%H:%M"), "s": s[:TOP_N], "up": [r for r in up if r[3] >= 30][:40]}
 
 
+ETF_RE = re.compile(r"KODEX|TIGER|KBSTAR|RISE|ACE|SOL |SOL$|HANARO|KOSEF|ARIRANG|PLUS|ETN|액티브|채권|회사채|은행채|국고채|머니마켓|레버리지|인버스|선물")
+INV_KEYS = [("i", "ind_netprps"), ("f", "frgnr_netprps"), ("o", "orgn_netprps"), ("e", "etc_corp_netprps"),
+            ("sc", "sc_netprps"), ("ins", "insrnc_netprps"), ("iv", "invtrt_netprps"), ("bk", "bank_netprps"),
+            ("jn", "jnsinkm_netprps"), ("pn", "endw_netprps"), ("pe", "samo_fund_netprps"), ("na", "natn_netprps"),
+            ("nf", "native_trmt_frgnr_netprps")]
+
+
+def market(k):
+    """지수(코스피·코스닥 현재가·거래대금·상승/하락 종목수) + 시장 투자자별 순매수(억원, 추정)."""
+    idx, inv = {}, {}
+    for key, mk, code in (("k", "0", "001"), ("q", "1", "101")):
+        try:
+            d, _, _ = k.post("/api/dostk/sect", "ka20001", {"mrkt_tp": mk, "inds_cd": code})
+            if str(d.get("return_code", "0")) == "0" and d.get("cur_prc"):
+                idx[key] = [abs(num(d["cur_prc"])), num(d.get("flu_rt")), round(abs(num(d.get("trde_prica"))) / 100),
+                            int(num(d.get("rising"))), int(num(d.get("fall"))), int(num(d.get("upl"))), int(num(d.get("lst")))]
+        except Exception as e:
+            log(f"지수 {code} 실패: {e}")
+        try:
+            d, _, _ = k.post("/api/dostk/sect", "ka10051", {"mrkt_tp": mk, "amt_qty_tp": "0",
+                                                           "base_dt": now().strftime("%Y%m%d"), "stex_tp": "3"})
+            rows = [r for r in first_list(d) if str(r.get("inds_cd", "")).startswith(code)]
+            if rows:
+                inv[key] = {a: int(num(rows[0].get(b))) for a, b in INV_KEYS}
+        except Exception as e:
+            log(f"투자자 {code} 실패: {e}")
+    return idx, inv
+
+
+def specials(k):
+    """신고가(250일)·상한가 종목. 10분마다."""
+    out = {}
+    try:
+        d, _, _ = k.post("/api/dostk/stkinfo", "ka10016", {"mrkt_tp": "000", "ntl_tp": "1", "high_low_close_tp": "1", "stk_cnd": "0",
+                                                          "trde_qty_tp": "00000", "crd_cnd": "0", "updown_incls": "0", "dt": "250", "stex_tp": "1"})
+        out["highs"] = [[str(r.get("stk_cd", ""))[:6], r.get("stk_nm", "").strip(), num(r.get("flu_rt")), abs(num(r.get("cur_prc")))]
+                        for r in first_list(d) if not ETF_RE.search(r.get("stk_nm", ""))][:60]
+    except Exception as e:
+        log(f"신고가 실패: {e}")
+    try:
+        d, _, _ = k.post("/api/dostk/stkinfo", "ka10017", {"mrkt_tp": "000", "updown_tp": "1", "sort_tp": "3", "stk_cnd": "0",
+                                                          "trde_qty_tp": "0000", "crd_cnd": "0", "trde_gold_tp": "0", "stex_tp": "1"})
+        out["limits"] = [[str(r.get("stk_cd", ""))[:6], r.get("stk_nm", "").strip(), num(r.get("flu_rt")), abs(num(r.get("cur_prc")))]
+                         for r in first_list(d)][:60]
+    except Exception as e:
+        log(f"상한가 실패: {e}")
+    return out
+
+
 def themes(k):
     """테마 이름 → 종목코드 목록. 하루 한 번."""
     path = "/api/dostk/thme"
@@ -262,7 +311,7 @@ def load_day(day):
     return {"date": day, "unit": "억", "fields": ["code", "name", "rate", "amt", "price"], "snaps": []}
 
 
-def publish(snap, th, gh, dry):
+def publish(snap, th, gh, dry, extra=None):
     """스냅샷 1개를 하루치 파일에 붙여 저장하고 GitHub에 올림. th = 오늘 처음 받은 테마(dict) 또는 None"""
     t = now()
     day = t.strftime("%Y-%m-%d")
@@ -276,6 +325,8 @@ def publish(snap, th, gh, dry):
             th = json.load(open(tp, encoding="utf-8")) or None
     if th is not None:
         files["live/themes.json"] = json.dumps({"date": day, "themes": th}, ensure_ascii=False, separators=(",", ":"))
+    if extra:
+        data.update(extra)
     data["snaps"] = [x for x in data["snaps"] if x["t"] != snap["t"]] + [snap]
     data["snaps"] = thin(data["snaps"], snap["t"])
     data["updated"] = t.strftime("%Y-%m-%d %H:%M:%S")
@@ -312,7 +363,17 @@ def themes_today(fetch):
 
 def run_once(k, gh, dry):
     th = themes_today(lambda: themes(k))
-    publish(snapshot(k), th, gh, dry)
+    snap = snapshot(k)
+    snap["idx"], snap["inv"] = market(k)
+    extra = None
+    global _last_special
+    if _last_special is None or time.time() - _last_special >= 600:
+        extra = specials(k)
+        _last_special = time.time()
+    publish(snap, th, gh, dry, extra)
+
+
+_last_special = None
 
 
 PROBES = [  # (설명, 경로, api-id, 요청) — 키움 REST 문서 기준 추정값. 결과를 보고 맞춤

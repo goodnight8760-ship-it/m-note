@@ -179,5 +179,51 @@
     return out;
   }
 
-  G.Radar = { build, patterns, judge, series, NAMES, C, P, toMin, minToT };
+
+  /* ── 레이더 알림: 스냅샷을 시간순으로 다시 돌려 사건을 뽑음 ──
+   * top: 1위 테마 바뀜(2위보다 20%↑ 앞설 때, 09:10 이후)
+   * second: 2위 바뀜(3번 연속 유지 + 예전 2위보다 3%↑, 2위 알림끼리 30분 간격)
+   * in: 테마 30분 유입(300억↑ & 테마 대금의 20%, 12시 이후 7%)
+   * up: 같은 테마 두 번째 이후 상한가(29.5%↑)
+   * 같은 테마·종류 알림은 20분 안에 다시 안 냄 */
+  function alerts(day, themeMap, upto) {
+    const snaps = (day.snaps || []).slice().sort((a, b) => a.t.localeCompare(b.t)).filter((x) => x.t >= "09:00" && (!upto || x.t <= upto));
+    const out = [], last = new Map(), upSeen = new Map();
+    let prevTop = null, c2 = null, n2 = 0, rep2 = null, last2 = null;
+    const fire = (t, th, kind, text) => {
+      const k = th + "|" + kind, l = last.get(k);
+      if (l && toMin(t) - toMin(l) < (kind === "in" ? 30 : 20)) return;
+      last.set(k, t); out.push({ t, th, kind, text });
+    };
+    for (const sn of snaps) {
+      const R = build(day, themeMap, { t: sn.t });
+      if (!R) continue;
+      const t = R.t, top = R.themes[0], sec = R.themes[1];
+      if (top && prevTop && top.name !== prevTop && t >= "09:10" && (!sec || top.sum >= sec.sum * 1.2))
+        fire(t, top.name, "top", `${top.name} 1위 (테마 대금 ${Math.round(top.sum).toLocaleString()}억)`);
+      if (sec && sec.name === c2) n2++; else { c2 = sec ? sec.name : null; n2 = 1; }
+      const old2 = rep2 ? R.themes.find((x) => x.name === rep2) : null;
+      if (c2 && n2 >= 3 && rep2 && c2 !== rep2 && top && top.name !== rep2 && t >= "09:12" && (!old2 || sec.sum >= old2.sum * 1.03) && !(last2 && toMin(t) - toMin(last2) < 30)) {
+        last2 = t; rep2 = c2;
+        fire(t, c2, "second", `${c2} 2위${old2 ? ", " + old2.name + " 제침" : ""} (테마 대금 ${Math.round(sec.sum).toLocaleString()}억)`);
+      }
+      if (c2 && n2 >= 3 && (!rep2 || (top && rep2 === top.name))) rep2 = c2;
+      for (const g of R.themes) {
+        const ratio = t >= "12:00" ? 0.07 : 0.2;
+        if (g.inflow != null && g.inflow >= 300 && g.inflow >= g.sum * ratio)
+          fire(t, g.name, "in", `${g.name} 30분 +${Math.round(g.inflow).toLocaleString()}억 유입 · ${g.stocks[0].name} 선두`);
+        const seen = upSeen.get(g.name) || [];
+        for (const x of g.stocks.filter((y) => y.rate >= 29.5)) {
+          if (seen.includes(x.name)) continue;
+          seen.push(x.name);
+          if (seen.length >= 2) out.push({ t, th: g.name, kind: "up", text: `${g.name} ${seen.length}번째 상한가 ${x.name} (첫 상한가 ${seen[0]})` });
+        }
+        upSeen.set(g.name, seen);
+      }
+      prevTop = top ? top.name : null;
+    }
+    return out;
+  }
+
+  G.Radar = { alerts, build, patterns, judge, series, NAMES, C, P, toMin, minToT };
 })(typeof window !== "undefined" ? window : globalThis);

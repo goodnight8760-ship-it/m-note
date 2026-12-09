@@ -48,3 +48,23 @@ tr:first-child td{border-top:0}
 .empty{padding:30px;text-align:center;color:var(--mu)}
 .foot{max-width:1100px;margin:20px auto;padding:0 14px 30px;font-size:11px;color:var(--mu)}
 @media(max-width:600px){main{padding:10px}.cal .d{min-height:56px}.grid{grid-template-columns:1fr}}
+
+.grid.two{grid-template-columns:repeat(auto-fill,minmax(min(100%,460px),1fr))}
+.row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:3px 0}.row .r{margin-left:auto}
+.mk{display:grid;gap:6px;margin-bottom:12px}.mk>div{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 12px;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}
+.inv{margin-left:auto;font-size:12px}
+.note{margin-bottom:10px}
+.pats>div{display:grid;grid-template-columns:minmax(0,15em) 1fr;gap:8px;padding:4px 0;border-top:1px solid var(--line);font-size:13px}.pats>div:first-child{border-top:0}
+.cal .th0{color:var(--acc);font-weight:700}
+.alerts{list-style:none;margin:0;padding:0;font-size:13px}.alerts li{padding:4px 0;border-top:1px solid var(--line)}.alerts li:first-child{border-top:0}
+.k-top{background:#4a1f27;color:#ff9aa5}.k-second{background:#3d3215;color:var(--acc)}.k-in{background:#173a2d;color:var(--ok)}.k-up{background:#4a1f27;color:#fff}
+details.al{margin-bottom:12px}details.al summary{cursor:pointer;font-weight:700}
+.chart{display:block;width:100%}.gl{stroke:#2b354b;stroke-dasharray:2 4}.zl{stroke:#4b5670}
+.axis{display:flex;justify-content:space-between;font-size:11px;color:var(--mu);padding:0 2px}
+.legend{display:flex;flex-wrap:wrap;gap:10px;font-size:12px;color:var(--mu);margin:2px 0 4px}.legend i{display:inline-block;width:10px;height:3px;margin-right:4px;vertical-align:middle}
+.nw{font-size:10px;padding:0 5px;border-radius:4px;background:#22304a;color:#9fb6e0;margin-left:4px;vertical-align:1px}
+.lb-신선{background:#173a2d!important;color:var(--ok)!important}.lb-연속{background:#22304a!important;color:#9fb6e0!important}.lb-확장{background:#4a1f27!important;color:#ff9aa5!important}
+.chip.on.lb-신선,.chip.on.lb-연속,.chip.on.lb-확장{outline:2px solid currentColor}
+.mini{width:120px;height:28px}
+.ct{font-size:12px;color:#c9d4ea;margin-top:2px}.ct .big{color:var(--up)}
+.chips .mu{font-size:12px;align-self:center;margin-left:4px}

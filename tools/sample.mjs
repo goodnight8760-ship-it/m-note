@@ -30,9 +30,14 @@ for (const m of T) {
     s.push([code, name, rate, +cum[code].toFixed(1), Math.round(base * (1 + rate / 100))]);
   }
   s.sort((a, b) => b[3] - a[3]);
-  snaps.push({ t: tt(m), s, up: [] });
+  const k = (m - 540) / 390, kr = +(0.6 * Math.sin(k * 5) + 0.4 * k).toFixed(2), qr = +(-0.3 + 1.2 * k).toFixed(2);
+  const idx = { k: [+(2600 * (1 + kr / 100)).toFixed(2), kr, Math.round(30000 + 90000 * k), 480, 380, 3, 0], q: [+(780 * (1 + qr / 100)).toFixed(2), qr, Math.round(20000 + 60000 * k), 900, 700, 5, 0] };
+  const inv = { k: { i: Math.round(-3000 * k), f: Math.round(2500 * k + 300 * Math.sin(k * 9)), o: Math.round(800 * k), e: Math.round(-300 * k), sc: Math.round(400 * k), iv: 100, pn: Math.round(300 * k), pe: -50, ins: 20, bk: 5, jn: 10, na: 0 },
+    q: { i: Math.round(1200 * k), f: Math.round(-900 * k), o: Math.round(-400 * k), e: 100, sc: -200, iv: -50, pn: -80, pe: -20, ins: 5, bk: 0, jn: 2, na: 0 } };
+  snaps.push({ t: tt(m), s, up: [], idx, inv });
 }
-const day = { date: "2026-12-09", unit: "억", fields: ["code", "name", "rate", "amt", "price"], snaps, updated: "2026-12-09 15:30:00", sample: true };
+const day = { date: "2026-12-09", unit: "억", fields: ["code", "name", "rate", "amt", "price"], snaps, updated: "2026-12-09 15:30:00", sample: true,
+  highs: [["900001", "알파로보틱스", 16.4, 11650], ["900007", "에타제약", 13.5, 11350]], limits: [] };
 fs.writeFileSync(out + "/live/2026-12-09.json", JSON.stringify(day));
 fs.writeFileSync(out + "/live/themes.json", JSON.stringify({ date: "2026-12-09", themes }));
 fs.writeFileSync(out + "/live/latest.json", JSON.stringify({ date: "2026-12-09", updated: day.updated }));
