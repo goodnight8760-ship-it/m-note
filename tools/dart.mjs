@@ -14,7 +14,7 @@ for (let page = 1; page <= 20; page++) {
     if (!MK[x.corp_cls]) continue;
     const k = KINDS.find(([, re]) => re.test(x.report_nm));
     if (!k) continue;
-    items.push({ kind: k[0], corp: x.corp_name, title: x.report_nm.trim(), market: MK[x.corp_cls], date: x.rcept_dt.replace(/(\d{4})(\d\d)(\d\d)/, "$1-$2-$3"),
+    items.push({ kind: k[0], corp: x.corp_name, title: x.report_nm.replace(/\s+/g, " ").trim(), market: MK[x.corp_cls], date: x.rcept_dt.replace(/(\d{4})(\d\d)(\d\d)/, "$1-$2-$3"),
       url: `https://dart.fss.or.kr/dsaf001/main.do?rcpNo=${x.rcept_no}`, no: x.rcept_no });
   }
   if (page >= j.total_page) break;
