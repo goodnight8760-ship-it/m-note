@@ -239,5 +239,5 @@
     return out;
   }
 
-  G.Radar = { alerts, build, patterns, judge, series, NAMES, C, P, toMin, minToT };
+  G.Radar = { alerts, build, patterns, judge, series, fixMap, NAMES, C, P, toMin, minToT };
 })(typeof window !== "undefined" ? window : globalThis);

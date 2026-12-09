@@ -4,6 +4,11 @@ on:
     - cron: "45 6 * * 1-5"
     - cron: "10 11 * * 1-5"
   workflow_dispatch:
+    inputs:
+      test:
+        description: "성적표 시험만 실행"
+        type: boolean
+        default: false
 permissions:
   contents: write
 concurrency:
@@ -18,7 +23,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - run: node tools/score.mjs --test
+        if: ${{ inputs.test }}
       - run: node tools/daily.mjs
+        if: ${{ !inputs.test }}
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}

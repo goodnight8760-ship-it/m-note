@@ -1,5 +1,6 @@
 // 장 마감 기록: live-data 의 오늘 파일로 15:30 레이더·수급패턴·특징주·신고가·지수·수급을 계산해 history-data/history.json 에 쌓음
 import { pushFiles, readJson } from "./lib.mjs";
+import { scoreAll } from "./score.mjs";
 await import("../radar.js");
 const RD = globalThis.Radar;
 const ETF = /KODEX|TIGER|KBSTAR|RISE|ACE|SOL |HANARO|KOSEF|ARIRANG|PLUS|ETN|레버리지|인버스|선물|액티브/;
@@ -25,7 +26,7 @@ const hist = (await readJson("history-data", "history.json")) || { days: {} };
 hist.days[lt.date] = {
   t: R.t,
   themes: R.themes.slice(0, 6).map((g) => [g.name, Math.round(g.sum), g.stocks.slice(0, 6).map((s) => [s.code, s.name, s.rate, Math.round(s.amt)])]),
-  patterns: Object.fromEntries(Object.entries(R.patterns).map(([k, v]) => [k, v.slice(0, 15).map((x) => x.name)])),
+  patterns: Object.fromEntries(Object.entries(R.patterns).map(([k, v]) => [k, v.slice(0, 15).map((x) => [x.code, x.name, x.rate, Math.round(x.amt)])])),
   pmIn: R.pmIn.slice(0, 10).map((s) => [s.code, s.name, s.rate, Math.round(s.aft)]),
   feats: feats.slice(0, 30),
   highs: (day.highs || []).slice(0, 40).map((h) => [h[0], h[1], h[2], amtOf.has(h[0]) ? Math.round(amtOf.get(h[0])) : null]),
@@ -33,4 +34,7 @@ hist.days[lt.date] = {
   inv: lastWith("inv"),
   alerts: RD.alerts(day, T, "15:30").slice(-40),
 };
-pushFiles("history-data", { "history.json": hist });
+// 수급패턴 다음날 성적표(Yahoo 일봉). 실패해도 기록은 올림
+let scores = (await readJson("history-data", "scores.json")) || null;
+try { scores = await scoreAll(hist, scores); } catch (e) { console.log("성적표 실패:", e.message); }
+pushFiles("history-data", scores ? { "history.json": hist, "scores.json": scores } : { "history.json": hist });

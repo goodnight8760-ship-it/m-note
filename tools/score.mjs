@@ -1,0 +1,52 @@
+// 수급패턴 다음날 성적표: history.json 의 날짜별 패턴 종목을 Yahoo 일봉으로 채점
+// days[D][k] = [[코드, 이름, D종가, 다음날 시가, 고가, 저가, 종가, 다음날 날짜]]
+import { kstNow, kstStr } from "./lib.mjs";
+
+const day = (ts) => new Date((ts + 9 * 3600) * 1000).toISOString().slice(0, 10);
+async function candles(code, sym) {
+  for (const suf of sym[code] ? [sym[code]] : ["KS", "KQ"]) {
+    try {
+      const r = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${code}.${suf}?range=3mo&interval=1d`, { headers: { "User-Agent": "Mozilla/5.0" } });
+      if (!r.ok) continue;
+      const res = (await r.json()).chart?.result?.[0], q = res?.indicators?.quote?.[0];
+      if (!res?.timestamp?.length || !q) continue;
+      const m = new Map();
+      res.timestamp.forEach((t, i) => { if (q.close[i] != null) m.set(day(t), [q.open[i], q.high[i], q.low[i], q.close[i]]); });
+      if (m.size) { sym[code] = suf; return m; }
+    } catch { /* 다음 시장으로 */ }
+  }
+  return null;
+}
+
+export async function scoreAll(hist, prev) {
+  const out = prev && prev.days ? prev : { days: {} };
+  out.sym ||= {};
+  const now = kstNow(), today = now.toISOString().slice(0, 10), settled = (d) => d < today || now.getUTCHours() >= 18;
+  const want = [];
+  for (const [D, d] of Object.entries(hist.days || {}).sort()) {
+    if (out.days[D]?.final || !d.patterns) continue;
+    for (const k of ["1", "2", "3", "4"]) for (const x of d.patterns[k] || []) if (Array.isArray(x)) want.push([D, k, x[0], x[1]]);
+  }
+  const cache = new Map();
+  for (const code of new Set(want.map((w) => w[2]))) { cache.set(code, await candles(code, out.sym)); await new Promise((r) => setTimeout(r, 150)); }
+  const touched = new Set(want.map((w) => w[0]));
+  for (const D of touched) out.days[D] = { final: true, 1: [], 2: [], 3: [], 4: [] };
+  for (const [D, k, code, name] of want) {
+    const m = cache.get(code), row = [code, name, null, null, null, null, null, null];
+    if (m) {
+      row[2] = m.get(D)?.[3] ?? null;
+      const nx = [...m.keys()].sort().find((x) => x > D);
+      if (nx) { const c = m.get(nx); row[3] = c[0]; row[4] = c[1]; row[5] = c[2]; row[6] = c[3]; row[7] = nx; }
+    }
+    if (!row[7] || !settled(row[7]) || row[2] == null) out.days[D].final = false;
+    out.days[D][k].push(row);
+  }
+  out.updated = kstStr();
+  console.log("성적표:", touched.size, "일,", want.length, "건");
+  return out;
+}
+
+if (process.argv.includes("--test")) {
+  const r = await scoreAll({ days: { "2026-12-01": { patterns: { 1: [["005930", "삼성전자"], ["247540", "에코프로비엠"]], 4: [["000660", "SK하이닉스"]] } } } }, null);
+  console.log(JSON.stringify(r));
+}
