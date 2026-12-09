@@ -1,5 +1,5 @@
-// 당일 뉴스: 네이버 검색 API → 테마별로 여러 언론이 함께 다룬 소식 상위 3건 + 관심도(기사량 배수)
-// 필요: NAVER_ID, NAVER_SECRET (developers.naver.com 애플리케이션 → 검색 API)
+// 당일 뉴스: 테마별로 여러 언론이 함께 다룬 소식 상위 3건 + 관심도(기사량 배수)
+// 기본: 구글 뉴스 RSS(키 필요 없음). NAVER_ID·NAVER_SECRET 비밀값이 있으면 네이버 검색 API를 씀
 // 점검: node tools/news.mjs --test  (업로드 없이 결과만 출력)
 import fs from "node:fs";
 import { pushFiles, readJson, kstNow, kstStr } from "./lib.mjs";
@@ -15,29 +15,48 @@ const clean = (s) => s.replace(/<[^>]+>/g, "").replace(/&quot;/g, '"').replace(/
 const grams = (s) => { const t = s.replace(/[^가-힣A-Za-z0-9]/g, ""), g = new Set(); for (let i = 0; i < t.length - 1; i++) g.add(t.slice(i, i + 2)); return g; };
 const sim = (a, b) => { let n = 0; for (const x of a) if (b.has(x)) n++; return n / (a.size + b.size - n || 1); };
 
-async function search(q) {
+const NAVER = !!(process.env.NAVER_ID && process.env.NAVER_SECRET);
+async function naver(q) {
   const out = [];
   for (const start of [1, 101]) {
     const r = await fetch(`https://openapi.naver.com/v1/search/news.json?query=${encodeURIComponent(q)}&display=100&start=${start}&sort=date`,
       { headers: { "X-Naver-Client-Id": process.env.NAVER_ID, "X-Naver-Client-Secret": process.env.NAVER_SECRET } });
     if (!r.ok) throw new Error(`네이버 API ${r.status}: ${await r.text()}`);
     const j = await r.json();
-    out.push(...j.items);
+    out.push(...j.items.map((it) => ({ title: clean(it.title), url: it.originallink || it.link, press: press(it.originallink || it.link), t: new Date(it.pubDate).getTime() })));
     if (j.items.length < 100) break;
   }
   return out;
 }
+function parseRss(xml) {
+  const tag = (s, n) => (s.match(new RegExp(`<${n}[^>]*>([\\s\\S]*?)</${n}>`)) || [])[1] || "";
+  const cdata = (s) => s.replace(/^<!\[CDATA\[|\]\]>$/g, "");
+  return [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)].map(([, it]) => {
+    const src = clean(cdata(tag(it, "source")));
+    let title = clean(cdata(tag(it, "title")));
+    if (src && title.endsWith(" - " + src)) title = title.slice(0, -(src.length + 3));
+    return { title, url: clean(cdata(tag(it, "link"))), press: src, t: new Date(tag(it, "pubDate")).getTime() };
+  });
+}
+async function google(q) {
+  const r = await fetch(`https://news.google.com/rss/search?q=${encodeURIComponent(q + " when:1d")}&hl=ko&gl=KR&ceid=KR:ko`, { headers: { "User-Agent": "Mozilla/5.0" } });
+  if (!r.ok) throw new Error(`구글 뉴스 ${r.status}`);
+  return parseRss(await r.text());
+}
+const search = (q) => (NAVER ? naver(q) : google(q));
 const since = Date.now() - 24 * 3600e3, today = kstNow().toISOString().slice(0, 10);
 const hist = (await readJson("news-data", "trend-hist.json")) || {};
 const res = [];
 for (const [theme, qs] of THEMES) {
   const seen = new Set(), arts = [];
-  for (const q of qs.split("|")) for (const it of await search(q)) {
-    const url = it.originallink || it.link, t = new Date(it.pubDate).getTime();
-    if (t < since || seen.has(url)) continue;
-    seen.add(url);
-    const title = clean(it.title);
-    arts.push({ title, url, press: press(url), t, g: grams(title) });
+  for (const q of qs.split("|")) {
+    let got = [];
+    try { got = await search(q); } catch (e) { console.log(theme, q, e.message); }
+    for (const a of got) {
+      if (!(a.t >= since) || !a.title || seen.has(a.url) || seen.has(a.title)) continue;
+      seen.add(a.url); seen.add(a.title);
+      arts.push({ ...a, g: grams(a.title) });
+    }
   }
   // 비슷한 제목끼리 묶음 → 언론사 수 많은 묶음이 위
   const cl = [];
@@ -58,6 +77,6 @@ for (const [theme, qs] of THEMES) {
   for (const d of Object.keys(h)) if (d < new Date(Date.now() - 40 * 864e5).toISOString().slice(0, 10)) delete h[d];
 }
 res.sort((a, b) => b.hot - a.hot || b.count - a.count);
-const out = { updated: kstStr(), themes: res };
+const out = { updated: kstStr(), source: NAVER ? "네이버" : "구글 뉴스", themes: res };
 if (TEST) console.log(JSON.stringify(out, null, 1).slice(0, 3000));
 else pushFiles("news-data", { "news.json": out, "trend-hist.json": hist });

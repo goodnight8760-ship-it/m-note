@@ -134,7 +134,7 @@
   function news() {
     if (!S.news) { Data.get("news-data", "news.json").then((n) => { S.news = n || { themes: [] }; render(); }); return '<div class="empty">불러오는 중…</div>'; }
     const T = S.news.themes || [];
-    if (!T.length) return '<div class="empty">뉴스 데이터가 아직 없습니다(네이버 API 키 설정 필요).</div>';
+    if (!T.length) return '<div class="empty">뉴스 데이터가 아직 없습니다(평일 07:00·08:20·12:00·16:00·20:00에 수집).</div>';
     return `<div class="bar"><h2>당일 뉴스</h2><span class="pill">${esc(S.news.updated || "")}</span></div>
       <div class="chips">${T.map((t, i) => `<a class="chip" href="#news" onclick="document.getElementById('nt${i}').scrollIntoView();return false">${esc(t.theme)} ${t.hot ? "🔥" : ""}</a>`).join("")}</div>
       <div class="grid news">${T.map((t, i) => `<div class="card" id="nt${i}"><h3>${esc(t.theme)} ${t.hot ? `<span class="pill hot">관심 ${t.ratio.toFixed(1)}배</span>` : ""}</h3><div class="sub">24시간 기사 ${t.count}건</div>

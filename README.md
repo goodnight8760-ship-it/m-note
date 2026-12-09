@@ -11,7 +11,7 @@
         ▼
   live-data 브랜치 (live/날짜.json, themes.json)
                                     ┌ market-data  ← tools/market.mjs  (5분, Yahoo 지연시세)
-  GitHub Actions (.github/workflows)┼ news-data    ← tools/news.mjs    (07:00·08:20·12:00·16:00·20:00, 네이버 API)
+  GitHub Actions (.github/workflows)┼ news-data    ← tools/news.mjs    (07:00·08:20·12:00·16:00·20:00, 구글 뉴스 RSS · 네이버 키 있으면 네이버)
                                     ├ dart-data    ← tools/dart.mjs    (15분, DART)
                                     └ history-data ← tools/daily.mjs   (15:45·20:10, 장마감 기록)
         ▼
@@ -45,7 +45,7 @@
 1. **GitHub 저장소** 만들고 이 폴더 내용을 올림 → Settings → Pages → Branch `main` / root
 2. `config.js` 의 `REPO`, `SITE_NAME` 수정
 3. **Actions 비밀값**: Settings → Secrets and variables → Actions
-   - `NAVER_ID`, `NAVER_SECRET` (developers.naver.com → 애플리케이션 등록 → 검색 API)
+   - (선택) `NAVER_ID`, `NAVER_SECRET`: 넣으면 뉴스를 네이버 검색 API로 받음. 없으면 구글 뉴스 RSS
    - `DART_KEY` (opendart.fss.or.kr → 인증키 신청)
 4. Settings → Actions → General → Workflow permissions → **Read and write** 선택
 5. **키움 수집기** — 둘 중 하나
