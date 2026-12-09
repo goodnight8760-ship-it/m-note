@@ -29,6 +29,11 @@ MAX_PAGES = 2           # 거래대금 상위 몇 쪽(1쪽=100종목)
 class OCX:
     def __init__(self):
         self.x = QAxWidget("KHOPENAPI.KHOpenAPICtrl.1")
+        if self.x.isNull() or not hasattr(self.x, "OnEventConnect"):
+            sys.exit("키움 Open API+ 모듈을 찾지 못했습니다.\n"
+                     " - 키움증권 홈페이지에서 Open API 사용 등록 후 'Open API+ 모듈'을 설치하세요.\n"
+                     " - 설치했는데도 이러면 설치 파일을 '관리자 권한으로 실행'해서 다시 설치하세요.\n"
+                     " - 32비트 파이썬(py -3.10-32)으로 실행해야 합니다.")
         self.x.OnEventConnect.connect(lambda err: self._done(err))
         self.x.OnReceiveTrData.connect(self._on_tr)
         self.x.OnReceiveMsg.connect(lambda scr, rq, tr, msg: setattr(self, "msg", msg))
