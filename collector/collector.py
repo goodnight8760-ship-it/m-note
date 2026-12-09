@@ -315,12 +315,53 @@ def run_once(k, gh, dry):
     publish(snapshot(k), th, gh, dry)
 
 
+PROBES = [  # (설명, 경로, api-id, 요청) — 키움 REST 문서 기준 추정값. 결과를 보고 맞춤
+    ("코스피 업종현재가", "/api/dostk/sect", "ka20001", {"mrkt_tp": "0", "inds_cd": "001"}),
+    ("코스닥 업종현재가", "/api/dostk/sect", "ka20001", {"mrkt_tp": "1", "inds_cd": "101"}),
+    ("코스피 1분봉", "/api/dostk/chart", "ka20005", {"inds_cd": "001", "tic_scope": "1"}),
+    ("업종별 투자자 순매수", "/api/dostk/sect", "ka10051", {"mrkt_tp": "0", "amt_qty_tp": "0", "base_dt": "", "stex_tp": "3"}),
+    ("장중 투자자별 매매", "/api/dostk/mrkcond", "ka10063", {"mrkt_tp": "000", "amt_qty_tp": "1", "invsr": "6", "frgn_all": "1", "smtm_netprps_tp": "0", "stex_tp": "3"}),
+    ("장중 투자자별 매매상위", "/api/dostk/rkinfo", "ka10065", {"trde_tp": "1", "mrkt_tp": "000", "orgn_tp": "9000"}),
+    ("신고가", "/api/dostk/stkinfo", "ka10016", {"mrkt_tp": "000", "ntl_tp": "1", "high_low_close_tp": "1", "stk_cnd": "0", "trde_qty_tp": "00000", "crd_cnd": "0", "updown_incls": "0", "dt": "250", "stex_tp": "1"}),
+    ("상한가", "/api/dostk/stkinfo", "ka10017", {"mrkt_tp": "000", "updown_tp": "1", "sort_tp": "3", "stk_cnd": "0", "trde_qty_tp": "0000", "crd_cnd": "0", "trde_gold_tp": "0", "stex_tp": "1"}),
+    ("실시간 조회순위", "/api/dostk/stkinfo", "ka00198", {"qry_tp": "5"}),
+    ("주식기본정보", "/api/dostk/stkinfo", "ka10001", {"stk_cd": "005930"}),
+]
+
+
+def probe(k, gh):
+    """키움 REST 조회 후보들을 한 번씩 불러 응답 앞부분을 probe-data 브랜치에 올림(Claude가 읽고 맞춤)."""
+    out = {"made": now().strftime("%Y-%m-%d %H:%M:%S"), "results": []}
+    for name, path, api, body in PROBES:
+        body = {kk: (now().strftime("%Y%m%d") if kk == "base_dt" and not v else v) for kk, v in body.items()}
+        try:
+            d, cont, _ = k.post(path, api, body)
+        except Exception as e:
+            d, cont = {"error": str(e)}, "N"
+        short = {kk: (v[:3] if isinstance(v, list) else v) for kk, v in d.items()}
+        lens = {kk: len(v) for kk, v in d.items() if isinstance(v, list)}
+        out["results"].append({"name": name, "api": api, "path": path, "body": body, "cont": cont, "list_len": lens, "resp": short})
+        log(f"[점검] {api} {name}: {d.get('return_code')} {d.get('return_msg', '')} {lens}")
+    text = json.dumps(out, ensure_ascii=False, indent=1)
+    open(os.path.join(HERE, "out", "probe.json"), "w", encoding="utf-8").write(text)
+    if gh.ok():
+        old = gh.branch
+        gh.branch = "probe-data"
+        gh.put({"probe.json": text})
+        gh.branch = old
+        log("점검 결과를 GitHub probe-data 브랜치에 올렸습니다. Claude에게 '점검 올렸어'라고 알려 주세요.")
+
+
 def main():
     keys = read_keys()
     k, gh = Kiwoom(keys), GitHub(keys)
     dry = "--dry" in sys.argv or not gh.ok()
     if dry:
         log("GitHub 업로드 없이 out/ 폴더에만 저장합니다" + ("" if "--dry" in sys.argv else " (GITHUB_REPO/GITHUB_TOKEN 비어 있음)"))
+    if "--probe" in sys.argv:
+        os.makedirs(os.path.join(HERE, "out"), exist_ok=True)
+        probe(k, gh)
+        return
     if "--once" in sys.argv:
         run_once(k, gh, dry)
         return
