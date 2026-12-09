@@ -78,6 +78,7 @@ class OCX:
                 time.sleep(w)
             for k, v in inputs.items():
                 self.call("SetInputValue(QString, QString)", k, v)
+            rq = trcode.lower() + "_req"
             self.pending, self.res = (rq, fields), None
             ret = self.call("CommRqData(QString, QString, int, QString)", rq, trcode, nxt, screen)
             self.last = time.time()
@@ -93,12 +94,15 @@ class OCX:
         return rows
 
     def _on_tr(self, screen, rq, trcode, record, prev_next, *rest):
-        if getattr(self, "pending", (None,))[0] != rq:
+        # 한글 요청이름은 키움 쪽에서 글자가 깨져 돌아올 수 있어서, 영문 요청이름 + TR코드로 맞춤
+        want = getattr(self, "pending", (None,))[0]
+        if not want or (rq != want and str(trcode).lower() != want.split("_")[0]):
+            C.log(f"(무시한 응답 tr={trcode} rq={rq})")
             return
         fields = self.pending[1]
         n = self.call("GetRepeatCnt(QString, QString)", trcode, rq)
-        rows = [{f: self.call("GetCommData(QString, QString, int, QString)", trcode, rq, i, f).strip() for f in fields}
-                for i in range(n)]
+        get = lambda i, f: self.call("GetCommData(QString, QString, int, QString)", trcode, rq, i, f).strip()
+        rows = [{f: get(i, f) for f in fields} for i in range(n)] if n else [{f: get(0, f) for f in fields}]
         self._done((rows, prev_next))
 
     def themes(self):
