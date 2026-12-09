@@ -79,7 +79,7 @@ class OCX:
             self.last = time.time()
             if ret != 0:
                 raise RuntimeError(f"{trcode} 조회 실패 (코드 {ret}) {self.msg}")
-            if not self._wait():
+            if not self._wait(20000) or self.res is None:
                 raise RuntimeError(f"{trcode} 응답 없음 {self.msg}")
             got, more = self.res or ([], "")
             rows += got
@@ -120,15 +120,41 @@ def row(r, amt_field="거래대금"):
     return [code, r.get("종목명", "").strip(), round(C.num(r.get("등락률")), 2), round(amt, 1), price]
 
 
+EX_TRY = [EXCHANGE, "1", None]   # 통합 → KRX → 거래소구분 없이 순서로 시도, 되는 값을 기억
+EX_OK = {}
+
+
+def tr_ex(k, trcode, rq, inputs, fields, **kw):
+    """거래소구분 값이 안 맞으면 응답이 없을 수 있어서, 되는 값을 찾아 쓴다."""
+    tries = [EX_OK[trcode]] if trcode in EX_OK else EX_TRY
+    err = None
+    for ex in tries:
+        inp = dict(inputs)
+        if ex is not None:
+            inp["거래소구분"] = ex
+        try:
+            rows = k.tr(trcode, rq, inp, fields, **kw)
+        except RuntimeError as e:
+            C.log(f"{trcode} 거래소구분={ex} 실패: {e}")
+            err = e
+            continue
+        if trcode not in EX_OK:
+            C.log(f"{trcode} 거래소구분={ex} 로 조회됨 ({len(rows)}줄)")
+        EX_OK[trcode] = ex
+        return rows
+    EX_OK.pop(trcode, None)
+    raise err
+
+
 def snapshot(k):
-    top = k.tr("opt10032", "거래대금상위", {"시장구분": "000", "관리종목포함": "0", "거래소구분": EXCHANGE},
-               ["종목코드", "종목명", "현재가", "등락률", "거래대금", "거래량"], pages=MAX_PAGES)
+    top = tr_ex(k, "opt10032", "거래대금상위", {"시장구분": "000", "관리종목포함": "0"},
+                ["종목코드", "종목명", "현재가", "등락률", "거래대금", "거래량"], pages=MAX_PAGES)
     s = sorted([r for r in map(row, top) if len(r[0]) == 6 and r[1]], key=lambda r: -r[3])
     try:
-        up = k.tr("opt10027", "등락률상위",
-                  {"시장구분": "000", "정렬구분": "1", "거래량조건": "0000", "종목조건": "1", "신용조건": "0",
-                   "상하한포함": "1", "가격조건": "0", "거래대금조건": "0", "거래소구분": EXCHANGE},
-                  ["종목코드", "종목명", "현재가", "등락률", "현재거래량"], screen="7001")
+        up = tr_ex(k, "opt10027", "등락률상위",
+                   {"시장구분": "000", "정렬구분": "1", "거래량조건": "0000", "종목조건": "1", "신용조건": "0",
+                    "상하한포함": "1", "가격조건": "0", "거래대금조건": "0"},
+                   ["종목코드", "종목명", "현재가", "등락률", "현재거래량"], screen="7001")
         up = [row(r, None) for r in up]
     except RuntimeError as e:
         C.log(f"등락률 상위 실패(계속 진행): {e}")
