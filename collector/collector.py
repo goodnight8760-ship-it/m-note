@@ -236,6 +236,16 @@ def specials(k):
     return out
 
 
+def fix_ko(s):
+    """키움 테마 API가 cp949 한글을 latin-1로 잘못 읽어 보내는 경우 되돌림"""
+    if s and all(ord(c) < 256 for c in s) and any(ord(c) > 127 for c in s):
+        try:
+            return s.encode("latin-1").decode("cp949")
+        except UnicodeError:
+            pass
+    return s
+
+
 def themes(k):
     """테마 이름 → 종목코드 목록. 하루 한 번."""
     path = "/api/dostk/thme"
@@ -244,7 +254,7 @@ def themes(k):
                      max_pages=10, debug=os.path.join(HERE, "out", "debug_ka90001.json"))
     out = {}
     for g in groups:
-        code, name = g.get("thema_grp_cd") or g.get("thema_cd"), (g.get("thema_nm") or "").strip()
+        code, name = g.get("thema_grp_cd") or g.get("thema_cd"), fix_ko((g.get("thema_nm") or "").strip())
         if not code or not name:
             continue
         d, _, _ = k.post(path, "ka90002", {"date_tp": "1", "thema_grp_cd": code, "stex_tp": "1"})

@@ -33,7 +33,20 @@
   // 시각에 따라 올라가는 대형주 기준: 9시 30분 1,000억 → 14시 이후 3,000억
   const bigMin = (t) => Math.max(1000, Math.min(3000, 1000 + 2000 * (toMin(t) - 570) / 270));
 
+  // 키움 테마 API가 cp949 글자를 latin-1로 잘못 읽은 채 보내는 경우가 있어 되돌림
+  function fixKo(s) {
+    if (!/[\u0080-\u00ff]/.test(s) || /[^\u0000-\u00ff]/.test(s)) return s;
+    try { return new TextDecoder("euc-kr", { fatal: true }).decode(Uint8Array.from(s, (c) => c.charCodeAt(0))); } catch { return s; }
+  }
+  const fixed = new WeakMap();
+  function fixMap(m) {
+    if (!m || typeof m !== "object") return m || {};
+    if (!fixed.has(m)) fixed.set(m, Object.fromEntries(Object.entries(m).map(([k, v]) => [fixKo(k), v])));
+    return fixed.get(m);
+  }
+
   function build(day, themeMap, opt = {}) {
+    themeMap = fixMap(themeMap);
     const snaps = (day.snaps || []).slice().sort((a, b) => a.t.localeCompare(b.t));
     const cur = opt.t ? at(snaps, opt.t) : snaps[snaps.length - 1];
     if (!cur) return null;
@@ -187,6 +200,7 @@
    * up: 같은 테마 두 번째 이후 상한가(29.5%↑)
    * 같은 테마·종류 알림은 20분 안에 다시 안 냄 */
   function alerts(day, themeMap, upto) {
+    themeMap = fixMap(themeMap);
     const snaps = (day.snaps || []).slice().sort((a, b) => a.t.localeCompare(b.t)).filter((x) => x.t >= "09:00" && (!upto || x.t <= upto));
     const out = [], last = new Map(), upSeen = new Map();
     let prevTop = null, c2 = null, n2 = 0, rep2 = null, last2 = null;
