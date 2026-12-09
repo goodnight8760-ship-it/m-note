@@ -6,13 +6,18 @@
   const won = (v) => v == null ? "-" : Math.abs(v) >= 10000 ? (v / 10000).toFixed(2) + "조" : Math.round(v).toLocaleString() + "억";
   const sgn = (v) => `<span class="${v > 0 ? "up" : v < 0 ? "dn" : ""}">${v > 0 ? "+" : ""}${won(v)}</span>`;
   const pct = (v) => v == null ? "-" : `<span class="${v > 0 ? "up" : v < 0 ? "dn" : ""}">${v > 0 ? "+" : ""}${(+v).toFixed(2)}%</span>`;
-  const nlink = (code, name) => `<a href="https://finance.naver.com/item/main.naver?code=${esc(code)}" target="_blank" rel="noopener">${esc(name)}</a>`;
+  // 이 기기에만 저장: 관심종목·종목 메모·날짜 메모
+  const LS = { get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 저장 공간 없음 */ } } };
+  let W = LS.get("sn.watch", {}), SM = LS.get("sn.smemo", {}), DM = LS.get("sn.dmemo", {});
+  const saveAll = () => { LS.set("sn.watch", W); LS.set("sn.smemo", SM); LS.set("sn.dmemo", DM); };
+  const naver = (code) => `https://finance.naver.com/item/main.naver?code=${encodeURIComponent(code)}`;
+  const nlink = (code, name) => `<a class="stk${W[code] ? " w" : ""}" href="${naver(code)}" data-c="${esc(code)}" data-n="${esc(name)}">${esc(name)}</a>`;
   const kst = () => new Date(Date.now() + 9 * 3600e3);
   const today = () => kst().toISOString().slice(0, 10);
   const toMin = (t) => { const [h, m] = t.split(":").map(Number); return h * 60 + m; };
   document.title = C.SITE_NAME; $("#siteName").textContent = C.SITE_NAME;
 
-  const TABS = ["home", "brief", "flow", "radar", "pattern", "news", "events", "dart"];
+  const TABS = ["home", "brief", "flow", "radar", "pattern", "watch", "news", "events", "dart"];
   const S = { tab: TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "home", day: null, themes: {}, tIdx: null, follow: true,
     hist: null, news: null, dart: null, ym: today().slice(0, 7), sel: null, dartKind: "전체", dartMin: true, nLabel: [], nSort: "count" };
 
@@ -39,7 +44,7 @@
   };
   async function tick() {
     await Promise.all([loadLive(), loadMarket()]);
-    if (["home", "brief", "flow", "radar", "pattern"].includes(S.tab)) render();
+    if (["home", "brief", "flow", "radar", "pattern", "watch"].includes(S.tab) || S.stk) render(true);
   }
   setInterval(() => { $("#clock").textContent = kst().toISOString().slice(5, 16).replace("T", " ") + " KST"; }, 1000);
 
@@ -105,7 +110,7 @@
     feats.sort((a, b) => b[2] - a[2]);
     return { live: true, t: R.t,
       themes: R.themes.slice(0, 6).map((g) => [g.name, g.sum, g.stocks.slice(0, 6).map((s) => [s.code, s.name, s.rate, s.amt])]),
-      patterns: Object.fromEntries(Object.entries(R.patterns).map(([k, v]) => [k, v.map((x) => x.name)])),
+      patterns: Object.fromEntries(Object.entries(R.patterns).map(([k, v]) => [k, v.map((x) => [x.code, x.name, x.rate, x.amt])])),
       pmIn: R.pmIn.slice(0, 10).map((s) => [s.code, s.name, s.rate, s.aft]),
       feats, highs: (S.day.highs || []).map((h) => [h[0], h[1], h[2], amtOf.get(h[0]) ?? null]),
       idx: lastOf("idx"), inv: lastOf("inv"), alerts: alertsNow() };
@@ -137,6 +142,7 @@
   const idxLine = (I, V) => !I ? "" : `<div class="mk">${[["k", "코스피"], ["q", "코스닥"]].filter(([k]) => I[k]).map(([k, n]) => `<div><b>${n}</b> ${I[k][0].toLocaleString(undefined, { maximumFractionDigits: 2 })} ${pct(I[k][1])}
       <span class="mu">대금 ${won(I[k][2])} · ▲${I[k][3]} ▼${I[k][4]}${I[k][5] ? ` · 상한 ${I[k][5]}` : ""}</span>
       ${V?.[k] ? `<span class="inv">외국인 ${sgn(V[k].f)} 기관 ${sgn(V[k].o)} 개인 ${sgn(V[k].i)}</span>` : ""}</div>`).join("")}</div>`;
+  const pname = (x) => Array.isArray(x) ? nlink(x[0], x[1]) : esc(x);
   function home() {
     once("hist", "history-data", "history.json", { days: {} });
     if (!S.hist) return loading;
@@ -148,11 +154,12 @@
     }
     const cell = (ds) => {
       const d = dayEntry(ds);
-      return (d?.themes || []).slice(0, 2).map((t, i) => `<i class="th${i}">${esc(t[0])}</i>`).join("") + (d?.feats?.length ? `<i class="mu">특징 ${d.feats.length}</i>` : "") + (N[ds] ? `<i class="mu">✎ 메모</i>` : "");
+      return (d?.themes || []).slice(0, 2).map((t, i) => `<i class="th${i}">${esc(t[0])}</i>`).join("") + (d?.feats?.length ? `<i class="mu">특징 ${d.feats.length}</i>` : "") + (N[ds] || DM[ds] ? `<i class="mu">✎ 메모</i>` : "");
     };
     const d = dayEntry(S.sel), n = N[S.sel], ev = EV.filter((e) => e.date === S.sel || (e.until && e.date <= S.sel && S.sel <= e.until));
     let det = `<div class="bar"><h2>${esc(S.sel)}</h2>${d?.live ? `<span class="pill hot">장중 ${esc(d.t)} 기준</span>` : d ? `<span class="pill">장 마감 기록</span>` : ""}</div>`;
     if (!d && !n && !ev.length) det += '<div class="mu card">이 날 기록이 없습니다.</div>';
+    det += `<details class="card dm"${DM[S.sel] ? " open" : ""}><summary>내 메모${DM[S.sel] ? "" : ' <span class="mu">(이 기기에만 저장)</span>'}</summary><textarea id="dmemo" placeholder="이 날 시장 한 줄 정리, 매매 기록…">${esc(DM[S.sel] || "")}</textarea></details>`;
     if (d) det += idxLine(d.idx, d.inv);
     if (n?.comment) det += `<div class="card note"><b>한마디</b> ${esc(n.comment)}</div>`;
     if (d) {
@@ -161,7 +168,7 @@
         <div><div class="sec">특징주 <span class="mu">상한가 · 15%↑ & 대금 300억↑</span></div><div class="card">${d.feats?.length ? table(d.feats, STK) : '<span class="mu">없음</span>'}</div></div>
         <div><div class="sec">신고가 <span class="mu">250일</span></div><div class="card">${d.highs?.length ? table(d.highs.slice(0, 20), STK) : '<span class="mu">없음</span>'}</div></div></div>`;
       if (d.pmIn?.length) det += `<div class="sec">오후 유입 <span class="mu">14:00 이후 대금 500억↑</span></div><div class="card">${table(d.pmIn, [STK[0], STK[1], { r: 1, f: (x) => "+" + won(x[3]) }])}</div>`;
-      det += `<div class="sec">수급 패턴</div><div class="card pats">${[1, 2, 3, 4].map((k) => `<div><b>${k}. ${Radar.NAMES[k]}</b><span>${(d.patterns?.[k] || []).slice(0, 12).map(esc).join(", ") || "-"}</span></div>`).join("")}</div>`;
+      det += `<div class="sec">수급 패턴</div><div class="card pats">${[1, 2, 3, 4].map((k) => `<div><b>${k}. ${Radar.NAMES[k]}</b><span>${(d.patterns?.[k] || []).slice(0, 12).map(pname).join(", ") || "-"}</span></div>`).join("")}</div>`;
       if (d.alerts?.length) det += `<div class="sec">레이더 알림</div><div class="card">${alertList(d.alerts, 15)}</div>`;
     }
     if (ev.length) det += `<div class="sec">일정</div><div class="card">${ev.map((e) => `<div>${e.hot ? "● " : ""}${esc(e.title)} <span class="mu">${e.time ? esc(e.time) : ""}</span></div>`).join("")}</div>`;
@@ -259,8 +266,152 @@
     return `<div class="bar"><h2>${esc(S.day.date)} 수급 패턴</h2>${tb.html}</div>
       <p class="desc">노란 선 = 누적 순유입 추정(억). 점선 = 10:30 · 13:00 · 14:50. 2·3번은 15:00 이후, 4번은 오후 스냅샷이 10개 이상 쌓여야 판정합니다.</p>
       <div class="grid">${[1, 2, 3, 4].map((k) => `<div class="card"><h3>${k}. ${Radar.NAMES[k]} <span class="pill ok">${P[k].length}</span></h3><div class="desc">${DESC[k]}</div>
-        ${P[k].slice(0, 12).map((x) => `<div class="pt"><span>${nlink(x.code, x.name)} ${pct(x.rate)}</span><span class="mu">${won(x.amt)}</span>${spark(x.curve)}</div>`).join("") || '<div class="mu">해당 없음</div>'}</div>`).join("")}</div>`;
+        ${P[k].slice(0, 12).map((x) => `<div class="pt"><span>${nlink(x.code, x.name)} ${pct(x.rate)}</span><span class="mu">${won(x.amt)}</span>${spark(x.curve)}</div>`).join("") || '<div class="mu">해당 없음</div>'}</div>`).join("")}</div>
+      ${scoreCard()}`;
   }
+
+  // ── 패턴 다음날 성적표 ──
+  const ret = (a, b) => a && b ? (b / a - 1) * 100 : null;
+  const avg = (v) => v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
+  function scoreCard() {
+    once("score", "history-data", "scores.json", { days: {} });
+    if (!S.score) return "";
+    const days = Object.entries(S.score.days || {}).sort((a, b) => b[0].localeCompare(a[0]));
+    const head = `<div class="sec">다음날 성적표 <span class="mu">패턴이 나온 날 종가에 샀다면 다음날 시가·고가·종가 수익률 (평균)</span></div>`;
+    if (!days.length) return head + '<div class="card mu">장 마감 기록이 이틀 이상 쌓이면 여기에 패턴별 다음날 성적이 나옵니다.</div>';
+    const rows = [1, 2, 3, 4].map((k) => {
+      const R = days.flatMap(([, d]) => d[k] || []).filter((r) => r[2] && r[6]);
+      const o = R.map((r) => ret(r[2], r[3])), h = R.map((r) => ret(r[2], r[4])), c = R.map((r) => ret(r[2], r[6]));
+      return [k, R.length, avg(o), avg(h), avg(c), R.length ? c.filter((x) => x > 0).length / R.length * 100 : null];
+    });
+    const recent = days.slice(0, 10).map(([D, d]) => {
+      const L = [1, 2, 3, 4].flatMap((k) => (d[k] || []).map((r) => [k, r])).filter(([, r]) => r[2]);
+      if (!L.length) return "";
+      return `<div class="sc"><b>${esc(D)}</b>${d.final ? "" : ' <span class="pill">다음날 대기</span>'}${L.map(([k, r]) => `<div class="row"><span class="pill ok">${k}</span>${nlink(r[0], r[1])}<span class="r mu">${r[6] ? `시가 ${pct(ret(r[2], r[3]))} · 고가 ${pct(ret(r[2], r[4]))} · 종가 ${pct(ret(r[2], r[6]))}` : "다음날 대기"}</span></div>`).join("")}</div>`;
+    }).join("");
+    return head + `<div class="card"><table><tr><td class="mu">패턴</td><td class="r mu">건수</td><td class="r mu">시가</td><td class="r mu">고가</td><td class="r mu">종가</td><td class="r mu">종가 상승 비율</td></tr>
+      ${rows.map((r) => `<tr><td>${r[0]}. ${Radar.NAMES[r[0]]}</td><td class="r">${r[1]}</td><td class="r">${pct(r[2])}</td><td class="r">${pct(r[3])}</td><td class="r">${pct(r[4])}</td><td class="r">${r[5] == null ? "-" : r[5].toFixed(0) + "%"}</td></tr>`).join("")}</table>
+      <div class="sub">${esc(S.score.updated || "")} 기준 · Yahoo 일봉 · 날짜당 패턴별 대금 상위 15종목. 건수가 적을 때는 참고만 하세요.</div></div>
+      <details class="card"><summary>최근 기록</summary>${recent || '<div class="mu">없음</div>'}</details>`;
+  }
+
+  // ── 관심종목 ──
+  function knownNames() {
+    const m = new Map(), add = (c, n) => { if (c && n && !m.has(c)) m.set(c, n); };
+    const last = S.day?.snaps?.[S.day.snaps.length - 1];
+    for (const r of (last?.s || []).concat(last?.up || [])) add(r[0], r[1]);
+    for (const d of Object.values(S.hist?.days || {})) {
+      for (const t of d.themes || []) for (const x of t[2]) add(x[0], x[1]);
+      for (const x of (d.feats || []).concat(d.highs || [], d.pmIn || [])) add(x[0], x[1]);
+    }
+    return m;
+  }
+  function watch() {
+    once("hist", "history-data", "history.json", { days: {} });
+    const L = Object.entries(W).sort((a, b) => (b[1].at || "").localeCompare(a[1].at || ""));
+    const last = S.day?.snaps?.[S.day.snaps.length - 1];
+    const now = new Map((last?.s || []).concat(last?.up || []).map((r) => [r[0], r]));
+    const P = last ? Radar.patterns(S.day.snaps, last.t) : {};
+    const hits = (c) => [1, 2, 3, 4].filter((k) => (P[k] || []).some((x) => x.code === c));
+    setTimeout(() => {
+      const q = $("#wq"), box = $("#wres");
+      if (q) q.oninput = () => {
+        const v = q.value.trim();
+        box.innerHTML = !v ? "" : [...knownNames()].filter(([c, n]) => n.includes(v) || c.startsWith(v)).slice(0, 12).map(([c, n]) => `<button class="chip" data-add="${esc(c)}" data-an="${esc(n)}">＋ ${esc(n)}</button>`).join("") || '<span class="mu">최근 기록에 없는 이름입니다. 종목코드 6자리를 넣어 보세요.</span>';
+        if (/^\d{6}$/.test(v) && !box.querySelector(`[data-add="${v}"]`)) box.innerHTML += `<button class="chip" data-add="${v}" data-an="${v}">＋ ${v}</button>`;
+      };
+      $("#wexp") && ($("#wexp").onclick = () => {
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(new Blob([JSON.stringify({ watch: W, smemo: SM, dmemo: DM }, null, 1)], { type: "application/json" }));
+        a.download = `수급노트-백업-${today()}.json`; a.click();
+      });
+      $("#wimp") && ($("#wimp").onchange = async (e) => {
+        try {
+          const j = JSON.parse(await e.target.files[0].text());
+          W = { ...W, ...(j.watch || {}) }; SM = { ...SM, ...(j.smemo || {}) }; DM = { ...DM, ...(j.dmemo || {}) }; saveAll(); render();
+        } catch { alert("백업 파일을 읽지 못했습니다"); }
+      });
+    });
+    return `<div class="bar"><h2>관심종목</h2><span class="pill">${L.length}종목 · 이 기기에만 저장</span></div>
+      <div class="card"><input type="search" id="wq" placeholder="종목명 또는 코드로 추가" autocomplete="off"><div class="chips" id="wres"></div></div>
+      ${L.length ? `<div class="grid">${L.map(([c, w]) => { const r = now.get(c), h = hits(c); return `<div class="card"><h3>${nlink(c, w.n)} ${r ? pct(r[2]) : ""}<span class="mu" style="margin-left:auto;font-size:12px">${r ? "대금 " + won(r[3]) : "오늘 상위권 밖"}</span></h3>
+        ${h.length ? `<div>${h.map((k) => `<span class="pill ok">패턴 ${k} ${Radar.NAMES[k]}</span>`).join(" ")}</div>` : ""}
+        <div class="sub">${esc(w.at || "")} 추가${SM[c] ? " · " + esc(SM[c].split("\n")[0].slice(0, 60)) : ""}</div></div>`; }).join("")}</div>`
+        : '<div class="empty">어느 화면에서든 종목 이름을 누르고 <b>☆ 관심</b>을 누르면 여기에 모입니다.</div>'}
+      <div class="chips" style="margin-top:14px"><button class="chip" id="wexp">백업 파일로 내보내기</button><label class="chip">백업 가져오기<input type="file" id="wimp" accept=".json" hidden></label></div>
+      <p class="desc">관심종목과 메모는 서버에 올라가지 않고 이 브라우저에만 저장됩니다. 휴대폰과 PC를 같이 쓰려면 백업 파일로 옮기세요.</p>`;
+  }
+
+  // ── 종목 상세 ──
+  function stockPts(code) {
+    const pts = [];
+    for (const s of S.day?.snaps || []) {
+      if (s.t < "09:00" || s.t > "15:35") continue;
+      const r = s.s.find((x) => x[0] === code) || (s.up || []).find((x) => x[0] === code);
+      if (r && r[4]) pts.push({ m: toMin(s.t), amt: r[3], price: r[4], rate: r[2] });
+    }
+    return pts;
+  }
+  function pastOf(code, name) {
+    const out = [];
+    for (const [D, d] of Object.entries(S.hist?.days || {}).sort((a, b) => b[0].localeCompare(a[0]))) {
+      const r = [];
+      for (const t of d.themes || []) if (t[2].some((x) => x[0] === code)) r.push("주도테마 " + t[0]);
+      if (d.feats?.some((x) => x[0] === code)) r.push("특징주");
+      if (d.highs?.some((x) => x[0] === code)) r.push("신고가");
+      if (d.pmIn?.some((x) => x[0] === code)) r.push("오후 유입");
+      for (const k of [1, 2, 3, 4]) if ((d.patterns?.[k] || []).some((x) => Array.isArray(x) ? x[0] === code : x === name)) r.push("패턴 " + k);
+      const sc = [1, 2, 3, 4].flatMap((k) => S.score?.days?.[D]?.[k] || []).find((x) => x[0] === code && x[6]);
+      if (r.length) out.push([D, r, sc ? ret(sc[2], sc[6]) : null]);
+    }
+    return out;
+  }
+  function stockView() {
+    const { code, name } = S.stk;
+    ["news", "dart"].forEach((k) => once(k, k === "news" ? "news-data" : "dart-data", k + ".json", k === "news" ? { themes: [] } : { items: [] }));
+    once("hist", "history-data", "history.json", { days: {} }); once("score", "history-data", "scores.json", { days: {} });
+    const pts = stockPts(code), last = pts[pts.length - 1];
+    let cum = 0; const flow = pts.map((p, i) => { if (i) cum += Math.sign(p.price - pts[i - 1].price) * Math.max(0, p.amt - pts[i - 1].amt); return [p.m, Math.round(cum)]; });
+    const nowM = S.day?.snaps?.length ? Math.min(930, toMin(S.day.snaps[S.day.snaps.length - 1].t)) : 0;
+    const j = pts.length >= 4 ? Radar.judge({ code, name, pts }, nowM) : null;
+    const th = Object.entries(Radar.fixMap(S.themes)).filter(([, cs]) => cs.includes(code)).map(([n]) => n);
+    const seen = new Set(), news = [...(S.news?.feat || []), ...(S.news?.themes || []).flatMap((t) => t.items)].filter((n) => n.title.includes(name) && !seen.has(n.url) && seen.add(n.url));
+    const dart = (S.dart?.items || []).filter((x) => x.code === code);
+    const past = pastOf(code, name);
+    return `<div class="box" role="dialog" aria-label="${esc(name)} 상세">
+      <div class="bar"><h2>${esc(name)} <span class="mu" style="font-size:13px">${esc(code)}</span></h2>${last ? pct(last.rate) + ` <span class="mu">대금 ${won(last.amt)}</span>` : ""}
+        <button class="chip${W[code] ? " on" : ""}" id="star">${W[code] ? "★ 관심" : "☆ 관심"}</button>
+        <a class="chip" href="${naver(code)}" target="_blank" rel="noopener">네이버 증권</a><button class="chip" id="ovx" aria-label="닫기" style="margin-left:auto">✕</button></div>
+      ${th.length ? `<div class="chips">${th.slice(0, 12).map((t) => `<span class="pill">${esc(t)}</span>`).join("")}</div>` : ""}
+      ${pts.length >= 2 ? `<div class="card"><h3>${esc(S.day.date)} 장중 ${j ? j.hit.map((k) => `<span class="pill ok">패턴 ${k} ${Radar.NAMES[k]}</span>`).join("") : ""}</h3>
+        <div class="sub">등락률 %</div>${lineChart([{ name: "등락률", color: "var(--up)", pts: pts.map((p) => [p.m, p.rate]) }], { zero: true, h: 110 })}
+        <div class="sub">누적 순유입 추정 (억, 오르며 붙은 대금 + / 내리며 붙은 대금 −)</div>${lineChart([{ name: "순유입", color: "var(--acc)", pts: flow }], { zero: true, h: 110 })}</div>`
+        : `<div class="card mu">${S.day?.date ? esc(S.day.date) + " " : ""}장중 기록이 없습니다(거래대금 상위 120위·상승 종목 목록에 들지 않음).</div>`}
+      <div class="sec">내 메모 <span class="mu">이 기기에만 저장</span></div><textarea id="smemo" placeholder="매수 이유, 목표가, 손절 기준…">${esc(SM[code] || "")}</textarea>
+      <div class="grid two">
+        <div><div class="sec">기사 <span class="mu">최근 24시간</span></div><div class="card news"><ul>${news.slice(0, 12).map((n) => `<li><a href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.title)}</a><div class="meta">${esc(n.press || "")} · ${esc(n.date || "")}</div></li>`).join("") || '<li class="mu">수집된 기사 없음</li>'}</ul></div></div>
+        <div><div class="sec">공시</div><div class="card dart"><ul>${dart.slice(0, 12).map((x) => `<li><span class="pill">${esc(x.kind)}</span> <a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title)}</a>${x.ratio != null ? ` <b class="${x.ratio >= 30 ? "up" : ""}">매출 대비 ${x.ratio}%</b>` : ""}<div class="meta">${esc(x.date)}</div></li>`).join("") || '<li class="mu">최근 주요 공시 없음</li>'}</ul></div></div>
+      </div>
+      <div class="sec">지난 기록</div><div class="card">${past.slice(0, 30).map(([D, r, c]) => `<div class="row"><b>${esc(D)}</b> <span>${r.map(esc).join(" · ")}</span>${c != null ? `<span class="r mu">다음날 종가 ${pct(c)}</span>` : ""}</div>`).join("") || '<span class="mu">장 마감 기록에 나온 적이 없습니다</span>'}</div>
+    </div>`;
+  }
+  function renderOv() {
+    let ov = $("#ov");
+    if (!S.stk) { if (ov) { ov.remove(); document.body.style.overflow = ""; } return; }
+    if (!ov) { ov = document.createElement("div"); ov.id = "ov"; document.body.appendChild(ov); ov.onclick = (e) => { if (e.target === ov) closeOv(); }; }
+    const y = ov.scrollTop; ov.innerHTML = stockView(); ov.scrollTop = y; document.body.style.overflow = "hidden";
+    $("#ovx").onclick = closeOv;
+    $("#star").onclick = () => { const { code, name } = S.stk; if (W[code]) delete W[code]; else W[code] = { n: name, at: today() }; saveAll(); render(); };
+    $("#smemo").oninput = (e) => { const v = e.target.value; if (v.trim()) SM[S.stk.code] = v; else delete SM[S.stk.code]; saveAll(); };
+  }
+  const closeOv = () => { S.stk = null; renderOv(); if (S.tab === "watch") render(); };
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.stk) closeOv(); });
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest("a[data-c]");
+    if (a && !e.ctrlKey && !e.metaKey) { e.preventDefault(); S.stk = { code: a.dataset.c, name: a.dataset.n }; renderOv(); return; }
+    const b = e.target.closest("[data-add]");
+    if (b) { W[b.dataset.add] = { n: b.dataset.an, at: today() }; saveAll(); render(); }
+  });
 
   // ── 일정 ──
   const CAT = { us: "美지표", fed: "통화정책", kr: "국내", earn: "실적", conf: "컨퍼런스", issue: "이슈", ipo: "공모", index: "지수" };
@@ -322,11 +473,15 @@
       <p class="desc">수주 공시는 원문에서 계약금액·매출액 대비 비율을 읽어 붙입니다. 공시 직후에는 원문이 늦게 열려 비어 있을 수 있습니다. 30% 이상은 굵게.</p>`;
   }
 
-  function render() {
+  function render(auto) {
+    // 자동 새로고침 때 입력 중이면 건드리지 않음
+    if (auto === true && document.activeElement?.matches("textarea, input[type=search], input[type=text]")) return;
     document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === S.tab));
-    const f = { home, brief, flow, radar, pattern, news, events, dart }[S.tab] || home;
-    main.innerHTML = f();
+    const f = { home, brief, flow, radar, pattern, watch, news, events, dart }[S.tab] || home;
+    const y = scrollY; main.innerHTML = f(); if (auto === true) scrollTo(0, y);
     bindTime(); bindCal();
+    const dm = $("#dmemo"); if (dm) dm.oninput = () => { if (dm.value.trim()) DM[S.sel] = dm.value; else delete DM[S.sel]; saveAll(); };
+    if (S.stk) renderOv();
   }
   render();
   tick();

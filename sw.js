@@ -1,5 +1,5 @@
 // 화면 파일만 캐시(데이터는 항상 네트워크). 오프라인일 때 마지막 화면이라도 뜨게.
-const V = "sn-3", FILES = ["./", "index.html", "style.css", "config.js", "data.js", "radar.js", "app.js", "data/events.js", "data/notes.js"];
+const V = "sn-4", FILES = ["./", "index.html", "style.css", "config.js", "data.js", "radar.js", "app.js", "data/events.js", "data/notes.js"];
 self.addEventListener("install", (e) => e.waitUntil(caches.open(V).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener("activate", (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== V).map((k) => caches.delete(k))))));
 self.addEventListener("fetch", (e) => {
