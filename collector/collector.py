@@ -1,0 +1,332 @@
+# -*- coding: utf-8 -*-
+"""
+키움 REST API 실시간 수집기.
+
+평일 08:00~20:00(NXT 포함) 1분마다
+  - ka10032 거래대금 상위
+  - ka10027 등락률 상위
+를 받아서 하루치 스냅샷 파일(live/YYYY-MM-DD.json)을 만들고,
+GitHub 저장소의 live-data 브랜치에 올린다. 사이트는 이 파일을 읽어 레이더·수급패턴을 그린다.
+매일 처음 실행될 때 ka90001/ka90002 로 테마 구성 종목(themes.json)도 받는다.
+
+실행:  python collector.py          (계속 돌면서 1분마다 수집)
+       python collector.py --once   (한 번만 수집하고 올림, 점검용)
+       python collector.py --dry    (GitHub에 안 올리고 out/ 폴더에만 저장)
+
+키는 같은 폴더 keys.txt 에 둔다(저장소에 올리지 말 것). keys.example.txt 참고.
+키움은 openapi.kiwoom.com 에 등록한 공인 IP에서만 된다.
+"""
+import base64
+import datetime as dt
+import json
+import os
+import re
+import sys
+import time
+
+import requests
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+BASE = "https://api.kiwoom.com"
+GH = "https://api.github.com"
+SLEEP = 0.3          # 키움 호출 사이 쉬는 시간(초)
+START, END = "08:00", "20:00"
+KEEP_FINE_MIN = 60   # 최근 60분은 1분 단위, 그 이전은 5분 단위로 줄여 저장
+TOP_N = 120          # 거래대금 상위 몇 종목까지 저장
+KST = dt.timezone(dt.timedelta(hours=9))
+
+
+def now():
+    return dt.datetime.now(KST)
+
+
+def log(msg):
+    line = f"[{now():%m-%d %H:%M:%S}] {msg}"
+    print(line, flush=True)
+    os.makedirs(os.path.join(HERE, "out"), exist_ok=True)
+    with open(os.path.join(HERE, "out", "log.txt"), "a", encoding="utf-8") as f:
+        f.write(line + "\n")
+
+
+def read_keys(need=("KIWOOM_APPKEY", "KIWOOM_SECRET")):
+    p = os.path.join(HERE, "keys.txt")
+    if not os.path.exists(p) and not need:
+        return {}
+    if not os.path.exists(p):
+        sys.exit("keys.txt 가 없습니다. keys.example.txt 를 복사해서 keys.txt 로 만들고 값을 채우세요.")
+    keys = {}
+    for line in open(p, encoding="utf-8"):
+        line = line.strip()
+        if line and not line.startswith("#") and "=" in line:
+            k, v = line.split("=", 1)
+            keys[k.strip()] = v.strip()
+    for n in need:
+        if not keys.get(n):
+            sys.exit(f"keys.txt 에 {n} 가 비어 있습니다.")
+    return keys
+
+
+def num(v):
+    s = re.sub(r"[^\d.\-]", "", str(v or ""))
+    try:
+        return float(s) if s not in ("", "-", ".") else 0.0
+    except ValueError:
+        return 0.0
+
+
+def first_list(d):
+    for v in (d or {}).values():
+        if isinstance(v, list):
+            return v
+    return []
+
+
+def pick(r, *names):
+    for n in names:
+        if n in r and str(r[n]).strip() != "":
+            return r[n]
+    return ""
+
+
+class Kiwoom:
+    def __init__(self, keys):
+        self.appkey, self.secret = keys["KIWOOM_APPKEY"], keys["KIWOOM_SECRET"]
+        self.token, self.exp = None, 0
+
+    def get_token(self):
+        if self.token and time.time() < self.exp - 300:
+            return self.token
+        r = requests.post(BASE + "/oauth2/token", timeout=15,
+                          json={"grant_type": "client_credentials", "appkey": self.appkey, "secretkey": self.secret},
+                          headers={"Content-Type": "application/json;charset=UTF-8"})
+        d = r.json()
+        if "token" not in d:
+            msg = d.get("return_msg", d)
+            hint = ""
+            if "8010" in str(d):
+                hint = " → openapi.kiwoom.com 에 등록한 IP와 지금 공인 IP가 다릅니다."
+            if "8031" in str(d):
+                hint = " → 모의투자 키를 실전 서버에 쓰고 있습니다."
+            sys.exit(f"키움 토큰 발급 실패: {msg}{hint}")
+        self.token = d["token"]
+        self.exp = time.time() + 6 * 3600
+        log("키움 토큰 발급")
+        return self.token
+
+    def post(self, path, api_id, body, cont="N", key=""):
+        for i in range(5):
+            h = {"Content-Type": "application/json;charset=UTF-8",
+                 "authorization": "Bearer " + self.get_token(), "api-id": api_id}
+            if cont == "Y":
+                h["cont-yn"], h["next-key"] = "Y", key
+            try:
+                r = requests.post(BASE + path, headers=h, json=body, timeout=20)
+            except requests.RequestException as e:
+                log(f"{api_id} 네트워크 오류 {i+1}/5: {e}")
+                time.sleep(3)
+                continue
+            if r.status_code == 429:
+                time.sleep(5)
+                continue
+            if r.status_code == 401:
+                self.token = None
+                continue
+            time.sleep(SLEEP)
+            try:
+                d = r.json()
+            except ValueError:
+                time.sleep(2)
+                continue
+            return d, r.headers.get("cont-yn", "N"), r.headers.get("next-key", "")
+        return {}, "N", ""
+
+    def pages(self, path, api_id, body, max_pages=3, debug=None):
+        rows, cont, key = [], "N", ""
+        for p in range(max_pages):
+            d, cont, key = self.post(path, api_id, body, cont, key)
+            if p == 0 and debug and not os.path.exists(debug):
+                with open(debug, "w", encoding="utf-8") as f:
+                    json.dump(d, f, ensure_ascii=False, indent=1)
+            if str(d.get("return_code", "0")) not in ("0", ""):
+                raise RuntimeError(f"{api_id} 실패: {d.get('return_msg')}")
+            rows += first_list(d)
+            if cont != "Y" or not key:
+                break
+        return rows
+
+
+def to_row(r):
+    """키움 한 줄 → [코드, 이름, 등락률, 거래대금(억), 현재가]"""
+    code = re.sub(r"\D", "", str(pick(r, "stk_cd")))[:6]
+    name = str(pick(r, "stk_nm")).strip()
+    price = abs(num(pick(r, "cur_prc", "past_curr_prc")))
+    amt_raw = pick(r, "trde_prica", "acc_trde_prica", "trde_amt")
+    if amt_raw != "":
+        amt = abs(num(amt_raw)) / 100          # 백만원 → 억
+    else:
+        amt = price * abs(num(pick(r, "now_trde_qty", "trde_qty"))) / 1e8
+    return [code, name, round(num(pick(r, "flu_rt")), 2), round(amt, 1), price]
+
+
+def snapshot(k):
+    dbg = os.path.join(HERE, "out")
+    top = k.pages("/api/dostk/rkinfo", "ka10032",
+                  {"mrkt_tp": "000", "mang_stk_incls": "0", "stex_tp": "3"},
+                  max_pages=3, debug=os.path.join(dbg, "debug_ka10032.json"))
+    s = [to_row(r) for r in top]
+    s = [r for r in s if len(r[0]) == 6 and r[1]]
+    s.sort(key=lambda r: -r[3])
+    up_body = {"mrkt_tp": "000", "sort_tp": "1", "trde_qty_cnd": "0000", "stk_cnd": "1", "crd_cnd": "0",
+               "updown_incls": "1", "pric_cnd": "0", "trde_prica_cnd": "0", "stex_tp": "3"}
+    try:
+        up = [to_row(r) for r in k.pages("/api/dostk/rkinfo", "ka10027", up_body, max_pages=1,
+                                         debug=os.path.join(dbg, "debug_ka10027.json"))]
+    except RuntimeError as e:
+        log(f"등락률 상위 실패(계속 진행): {e}")
+        up = []
+    return {"t": now().strftime("%H:%M"), "s": s[:TOP_N], "up": [r for r in up if r[3] >= 30][:40]}
+
+
+def themes(k):
+    """테마 이름 → 종목코드 목록. 하루 한 번."""
+    path = "/api/dostk/thme"
+    groups = k.pages(path, "ka90001", {"qry_tp": "0", "stk_cd": "", "date_tp": "1", "thema_nm": "",
+                                       "flu_pl_amt_tp": "1", "stex_tp": "1"},
+                     max_pages=10, debug=os.path.join(HERE, "out", "debug_ka90001.json"))
+    out = {}
+    for g in groups:
+        code, name = g.get("thema_grp_cd") or g.get("thema_cd"), (g.get("thema_nm") or "").strip()
+        if not code or not name:
+            continue
+        d, _, _ = k.post(path, "ka90002", {"date_tp": "1", "thema_grp_cd": code, "stex_tp": "1"})
+        codes = [re.sub(r"\D", "", str(x.get("stk_cd", "")))[:6] for x in first_list(d)]
+        out[name] = [c for c in codes if len(c) == 6]
+    log(f"테마 {len(out)}개 받음")
+    return out
+
+
+def thin(snaps, cur_t):
+    """최근 60분은 그대로, 그 이전은 5분 단위만 남김(파일 크기 줄이기)."""
+    def m(t):
+        h, mm = t.split(":")
+        return int(h) * 60 + int(mm)
+    c = m(cur_t)
+    return [x for x in snaps if c - m(x["t"]) <= KEEP_FINE_MIN or m(x["t"]) % 5 == 0]
+
+
+class GitHub:
+    """브랜치에 '부모 없는 커밋 1개'로 덮어씀 → 1분마다 올려도 저장소가 커지지 않음."""
+
+    def __init__(self, keys):
+        self.repo = keys.get("GITHUB_REPO", "")
+        self.token = keys.get("GITHUB_TOKEN", "")
+        self.branch = keys.get("DATA_BRANCH", "live-data")
+        self.h = {"Authorization": "Bearer " + self.token, "Accept": "application/vnd.github+json"}
+
+    def ok(self):
+        return bool(self.repo and self.token)
+
+    def req(self, method, url, **kw):
+        r = requests.request(method, GH + url, headers=self.h, timeout=30, **kw)
+        if r.status_code >= 400 and r.status_code != 404:
+            raise RuntimeError(f"GitHub {method} {url} → {r.status_code} {r.text[:200]}")
+        return r
+
+    def put(self, files):
+        r = self.req("GET", f"/repos/{self.repo}/git/ref/heads/{self.branch}")
+        base_tree = None
+        if r.status_code == 200:
+            c = self.req("GET", f"/repos/{self.repo}/git/commits/{r.json()['object']['sha']}").json()
+            base_tree = c["tree"]["sha"]
+        tree = []
+        for path, text in files.items():
+            b = self.req("POST", f"/repos/{self.repo}/git/blobs",
+                         json={"content": base64.b64encode(text.encode()).decode(), "encoding": "base64"}).json()
+            tree.append({"path": path, "mode": "100644", "type": "blob", "sha": b["sha"]})
+        body = {"tree": tree}
+        if base_tree:
+            body["base_tree"] = base_tree
+        t = self.req("POST", f"/repos/{self.repo}/git/trees", json=body).json()
+        c = self.req("POST", f"/repos/{self.repo}/git/commits",
+                     json={"message": "live " + now().strftime("%m-%d %H:%M"), "tree": t["sha"], "parents": []}).json()
+        if r.status_code == 200:
+            self.req("PATCH", f"/repos/{self.repo}/git/refs/heads/{self.branch}", json={"sha": c["sha"], "force": True})
+        else:
+            self.req("POST", f"/repos/{self.repo}/git/refs", json={"ref": "refs/heads/" + self.branch, "sha": c["sha"]})
+
+
+def load_day(day):
+    p = os.path.join(HERE, "out", f"{day}.json")
+    if os.path.exists(p):
+        return json.load(open(p, encoding="utf-8"))
+    return {"date": day, "unit": "억", "fields": ["code", "name", "rate", "amt", "price"], "snaps": []}
+
+
+def publish(snap, th, gh, dry):
+    """스냅샷 1개를 하루치 파일에 붙여 저장하고 GitHub에 올림. th = 오늘 처음 받은 테마(dict) 또는 None"""
+    t = now()
+    day = t.strftime("%Y-%m-%d")
+    os.makedirs(os.path.join(HERE, "out"), exist_ok=True)
+    data = load_day(day)
+    files = {}
+    if th is not None:
+        files["live/themes.json"] = json.dumps({"date": day, "themes": th}, ensure_ascii=False, separators=(",", ":"))
+    data["snaps"] = [x for x in data["snaps"] if x["t"] != snap["t"]] + [snap]
+    data["snaps"] = thin(data["snaps"], snap["t"])
+    data["updated"] = t.strftime("%Y-%m-%d %H:%M:%S")
+    json.dump(data, open(os.path.join(HERE, "out", f"{day}.json"), "w", encoding="utf-8"),
+              ensure_ascii=False, separators=(",", ":"))
+    files[f"live/{day}.json"] = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+    files["live/latest.json"] = json.dumps({"date": day, "updated": data["updated"]})
+    top = snap["s"][0] if snap["s"] else None
+    log(f"{snap['t']} 수집 {len(snap['s'])}종목" + (f" · 1위 {top[1]} {top[3]:,.0f}억" if top else ""))
+    if not dry and gh.ok():
+        gh.put(files)
+
+
+def themes_today(fetch):
+    """오늘 테마를 아직 안 받았으면 fetch()로 받아 저장하고 돌려줌, 받았으면 None"""
+    day = now().strftime("%Y-%m-%d")
+    tp = os.path.join(HERE, "out", f"themes_{day}.json")
+    if os.path.exists(tp):
+        return None
+    os.makedirs(os.path.dirname(tp), exist_ok=True)
+    try:
+        th = fetch()
+    except Exception as e:  # 테마 실패는 수집을 막지 않음
+        log(f"테마 받기 실패: {e}")
+        th = None
+    json.dump(th or {}, open(tp, "w", encoding="utf-8"), ensure_ascii=False)
+    return th
+
+
+def run_once(k, gh, dry):
+    th = themes_today(lambda: themes(k))
+    publish(snapshot(k), th, gh, dry)
+
+
+def main():
+    keys = read_keys()
+    k, gh = Kiwoom(keys), GitHub(keys)
+    dry = "--dry" in sys.argv or not gh.ok()
+    if dry:
+        log("GitHub 업로드 없이 out/ 폴더에만 저장합니다" + ("" if "--dry" in sys.argv else " (GITHUB_REPO/GITHUB_TOKEN 비어 있음)"))
+    if "--once" in sys.argv:
+        run_once(k, gh, dry)
+        return
+    log("수집 시작 (Ctrl+C 로 멈춤)")
+    last = None
+    while True:
+        t = now()
+        hm = t.strftime("%H:%M")
+        if t.weekday() < 5 and START <= hm <= END and hm != last:
+            last = hm
+            try:
+                run_once(k, gh, dry)
+            except Exception as e:
+                log(f"오류(다음 분에 다시): {e}")
+        time.sleep(5)
+
+
+if __name__ == "__main__":
+    main()

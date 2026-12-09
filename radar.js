@@ -1,0 +1,183 @@
+/* 실시간 주도테마 레이더 + 수급 패턴 판정.
+ * 입력: 하루치 스냅샷(live/YYYY-MM-DD.json) + 테마 구성(live/themes.json)
+ * 스냅샷 한 줄 = [코드, 이름, 등락률(%), 누적 거래대금(억), 현재가]
+ * 브라우저와 node(테스트) 양쪽에서 씀.
+ */
+(function (G) {
+  "use strict";
+  const C = {
+    UP_MIN: 2,          // 이 등락률 미만은 '오르는 테마'로 안 봄
+    HOT: 5,             // 이 이상 오른 종목만 다른 테마로 옮겨 갈 수 있음
+    GAINER_AMT: 300,    // 등락률 상위에서 끌어올 최소 대금(억)
+    PM_T: "14:00",      // 오후 유입 기준 시각
+    PM_IN: 500,         // 오후 유입 표시 기준(억)
+    WIN: 30,            // 최근 유입 창(분)
+    MIN_THEME: 2,       // 테마 카드 최소 종목 수
+  };
+  const toMin = (t) => { const [h, m] = t.split(":").map(Number); return h * 60 + m; };
+  const ETF = /KODEX|TIGER|KBSTAR|RISE|ACE|SOL|HANARO|KOSEF|ARIRANG|PLUS|ETN|레버리지|인버스|선물/;
+
+  function at(snaps, t) { // t 이하 마지막 스냅샷
+    let r = null;
+    for (const s of snaps) { if (s.t <= t) r = s; else break; }
+    return r;
+  }
+  function amtMap(s) { const m = new Map(); for (const r of s.s) m.set(r[0], r[3]); return m; }
+  function since(cur, base, code, amt) {
+    if (!base) return null;
+    const m = amtMap(base);
+    const floor = base.s.length ? Math.min(...base.s.map((r) => r[3])) : 0;
+    return Math.max(0, amt - (m.has(code) ? m.get(code) : Math.min(floor, amt)));
+  }
+
+  // 시각에 따라 올라가는 대형주 기준: 9시 30분 1,000억 → 14시 이후 3,000억
+  const bigMin = (t) => Math.max(1000, Math.min(3000, 1000 + 2000 * (toMin(t) - 570) / 270));
+
+  function build(day, themeMap, opt = {}) {
+    const snaps = (day.snaps || []).slice().sort((a, b) => a.t.localeCompare(b.t));
+    const cur = opt.t ? at(snaps, opt.t) : snaps[snaps.length - 1];
+    if (!cur) return null;
+    const past = at(snaps, minToT(toMin(cur.t) - C.WIN));
+    const half = cur.t > C.PM_T ? at(snaps, C.PM_T) : null;
+
+    // 종목 → 테마 후보
+    const byCode = new Map();
+    for (const [name, codes] of Object.entries(themeMap || {}))
+      for (const c of codes) { if (!byCode.has(c)) byCode.set(c, []); byCode.get(c).push(name); }
+
+    const pool = new Map();
+    for (const r of cur.s) if (r[2] >= C.UP_MIN) pool.set(r[0], r);
+    for (const r of cur.up || []) if (!pool.has(r[0]) && r[2] >= C.HOT && r[3] >= C.GAINER_AMT) pool.set(r[0], r);
+
+    const bm = bigMin(cur.t);
+    const stocks = [];
+    for (const [code, name, rate, amt, price] of pool.values()) {
+      if (ETF.test(name)) continue;
+      const cands = byCode.get(code) || [];
+      stocks.push({ code, name, rate, amt, price, cands, th: null,
+        big: rate < C.HOT && amt >= bm,
+        inflow: since(cur, past, code, amt), aft: half ? since(cur, half, code, amt) : null });
+    }
+    // 테마 배정: 같은 테마 후보끼리 모인 돈(자기 몫 제외)이 가장 큰 테마로, 몇 번 되풀이해 굳힘
+    const live = stocks.filter((x) => !x.big);
+    const size = (n) => (themeMap[n] || []).length || 999;
+    for (const x of live) x.th = x.cands.slice().sort((a, b) => size(a) - size(b))[0] || null;
+    for (let it = 0; it < 4; it++) {
+      const money = new Map();
+      for (const x of live) for (const n of x.cands) money.set(n, (money.get(n) || 0) + x.amt);
+      let moved = 0;
+      for (const x of live) {
+        if (x.cands.length < 2) continue;
+        const score = (n) => (money.get(n) || 0) - x.amt;
+        let best = x.th;
+        for (const n of x.cands) {
+          if (x.rate < C.HOT && n !== x.th) continue; // 조금 오른 종목은 끌려가지 않음
+          const d = score(n) - score(best);
+          if (d > 0 || (d === 0 && size(n) < size(best))) best = n;
+        }
+        if (best !== x.th) { x.th = best; moved++; }
+      }
+      if (!moved) break;
+    }
+    const groups = new Map();
+    for (const x of live) if (x.th) { if (!groups.has(x.th)) groups.set(x.th, []); groups.get(x.th).push(x); }
+    const themes = [], solo = [];
+    for (const [name, list] of groups) {
+      list.sort((a, b) => b.amt - a.amt);
+      if (list.length < C.MIN_THEME) { solo.push(...list); continue; }
+      const sum = list.reduce((s, x) => s + x.amt, 0);
+      const inflow = past ? list.reduce((s, x) => s + (x.inflow || 0), 0) : null;
+      const aft = half ? list.reduce((s, x) => s + (x.aft || 0), 0) : null;
+      themes.push({ name, sum, inflow, aft, avg: list.reduce((s, x) => s + x.rate, 0) / list.length, stocks: list });
+    }
+    for (const x of live) if (!x.th) solo.push(x);
+    themes.sort((a, b) => b.sum - a.sum);
+    solo.sort((a, b) => b.amt - a.amt);
+    const big = stocks.filter((x) => x.big).sort((a, b) => b.amt - a.amt);
+    const pmIn = half ? stocks.filter((x) => !x.big && x.aft >= C.PM_IN).sort((a, b) => b.aft - a.aft) : [];
+    return { t: cur.t, themes, solo, big, pmIn, patterns: patterns(snaps, cur.t) };
+  }
+  function minToT(m) { return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"); }
+
+  /* ── 수급 패턴 4가지 ─────────────────────────────────────
+   * 1분 스냅샷의 '누적 거래대금 증가분'에 가격 방향 부호를 붙여 돈의 순유입을 추정.
+   * (오르며 거래되면 +, 내리며 거래되면 −) 외국인·기관 실제 수급이 아닌 근사치.
+   */
+  const P = {
+    min_amt: 100,                 // 억
+    p1_early: 0.15, p1_keep: 0.7,
+    p2_early: 0.10, p2_drop: 0.30, p2_late: 0.05, p2_rebound: 0.02,
+    p3_morning_max: 0.05, p3_pm: 0.10, p3_pm_rise: 0.02, p3_late: -0.05, p3_dump: 0.02,
+    p4_morning_move: 0.03, p4_rise: 0.02, p4_r2: 0.6, p4_pm: 0.05, p4_near_high: 0.01, p4_min_pts: 10,
+  };
+  const NAMES = { 1: "장초반 유입 유지", 2: "오전 유입→오후 이탈→막판 재유입", 3: "오후 유입→막판 투매", 4: "오후부터 우상향" };
+  const E = toMin("10:30"), PM = toMin("13:00"), LATE = toMin("14:50"), OPEN = toMin("09:00"), CLOSE = toMin("15:30");
+
+  function series(snaps, upto) {
+    const map = new Map();
+    for (const s of snaps) {
+      const m = toMin(s.t);
+      if (m < OPEN || m > Math.min(CLOSE, upto)) continue;
+      for (const r of s.s) {
+        if (!map.has(r[0])) map.set(r[0], { code: r[0], name: r[1], pts: [] });
+        map.get(r[0]).pts.push({ m, amt: r[3], price: r[4], rate: r[2] });
+      }
+    }
+    return map;
+  }
+  function r2(ys) {
+    const n = ys.length; if (n < 3) return [0, 0];
+    const mx = (n - 1) / 2, my = ys.reduce((a, b) => a + b, 0) / n;
+    let sxx = 0, sxy = 0, syy = 0;
+    ys.forEach((y, x) => { sxx += (x - mx) ** 2; sxy += (x - mx) * (y - my); syy += (y - my) ** 2; });
+    if (!sxx || !syy) return [0, 0];
+    return [sxy / sxx, (sxy * sxy) / (sxx * syy)];
+  }
+  function judge(st, now) {
+    const p = st.pts; if (p.length < 4) return null;
+    const A = p[p.length - 1].amt; if (A < P.min_amt) return null;
+    const open = p[0].price; // 09:00 이후 첫 관측가(시가 근사)
+    let cum = 0; const cums = [], flows = [];
+    for (let i = 1; i < p.length; i++) {
+      const d = Math.max(0, p[i].amt - p[i - 1].amt), s = Math.sign(p[i].price - p[i - 1].price);
+      cum += s * d; cums.push({ m: p[i].m, c: cum }); flows.push({ m: p[i].m, f: s * d });
+    }
+    const fl = (a, b) => flows.filter((x) => x.m >= a && x.m < b).reduce((s, x) => s + x.f, 0) / A;
+    const before = (t) => { let v = null; for (const x of p) if (x.m < t) v = x.price; return v; };
+    const earlyPeak = Math.max(0, ...cums.filter((x) => x.m < E).map((x) => x.c));
+    const afterEarly = cums.filter((x) => x.m >= E && x.m < LATE).map((x) => x.c);
+    const pm = p.filter((x) => x.m >= PM), mid = p.filter((x) => x.m >= PM && x.m < LATE);
+    const close = p[p.length - 1].price;
+    const vwapish = p.reduce((s, x) => s + x.price, 0) / p.length;
+    const M = { flowEarly: fl(OPEN, E), flowMorning: fl(OPEN, PM), flowPm: fl(PM, LATE), flowLate: fl(LATE, 9999), flowPmAll: fl(PM, 9999), cum, earlyPeak };
+    const hit = [];
+    if (now >= E && earlyPeak > 0 && M.flowEarly >= P.p1_early && cum >= earlyPeak * P.p1_keep && (!afterEarly.length || Math.min(...afterEarly) >= earlyPeak * P.p1_keep) && close >= vwapish && before(E) && close >= before(E) * 0.99) hit.push(1);
+    if (now >= LATE + 10 && earlyPeak > 0 && mid.length) {
+      const lo = Math.min(...mid.map((x) => x.price));
+      const dropped = afterEarly.length && Math.min(...afterEarly) <= earlyPeak * (1 - P.p2_drop);
+      if (M.flowEarly >= P.p2_early && dropped && M.flowLate >= P.p2_late && close >= vwapish && close >= lo * (1 + P.p2_rebound)) hit.push(2);
+    }
+    const pmStart = before(PM);
+    if (now >= LATE + 10 && pmStart && mid.length) {
+      const hi = Math.max(...mid.map((x) => x.price));
+      if (M.flowMorning <= P.p3_morning_max && M.flowPm >= P.p3_pm && hi >= pmStart * (1 + P.p3_pm_rise) && M.flowLate <= P.p3_late && close <= hi * (1 - P.p3_dump)) hit.push(3);
+    }
+    if (pmStart && pm.length >= P.p4_min_pts) {
+      const [slope, rr] = r2(pm.map((x) => x.price));
+      const hi = Math.max(...pm.map((x) => x.price));
+      if (Math.abs(pmStart / open - 1) <= P.p4_morning_move && slope > 0 && rr >= P.p4_r2 && close / pmStart - 1 >= P.p4_rise && M.flowPmAll >= P.p4_pm && close >= hi * (1 - P.p4_near_high)) hit.push(4);
+    }
+    return hit.length ? { code: st.code, name: st.name, hit, amt: A, rate: p[p.length - 1].rate, curve: cums, M } : null;
+  }
+  function patterns(snaps, t) {
+    const now = toMin(t), out = { 1: [], 2: [], 3: [], 4: [] };
+    for (const st of series(snaps, now).values()) {
+      const r = judge(st, now);
+      if (r) for (const h of r.hit) out[h].push(r);
+    }
+    for (const k in out) out[k].sort((a, b) => b.amt - a.amt);
+    return out;
+  }
+
+  G.Radar = { build, patterns, judge, series, NAMES, C, P, toMin, minToT };
+})(typeof window !== "undefined" ? window : globalThis);

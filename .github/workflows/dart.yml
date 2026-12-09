@@ -1,0 +1,25 @@
+name: 주요 공시
+on:
+  schedule:
+    - cron: "*/15 22-23 * * 0-4"
+    - cron: "*/15 0-10 * * 1-5"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: dart
+  cancel-in-progress: true
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node tools/dart.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          DART_KEY: ${{ secrets.DART_KEY }}
