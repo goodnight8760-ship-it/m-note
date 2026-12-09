@@ -269,6 +269,11 @@ def publish(snap, th, gh, dry):
     os.makedirs(os.path.join(HERE, "out"), exist_ok=True)
     data = load_day(day)
     files = {}
+    global _themes_sent
+    if th is None and not _themes_sent:   # 실행할 때마다 처음 한 번은 오늘 테마를 다시 올림(전에 올리다 실패했을 수 있음)
+        tp = os.path.join(HERE, "out", f"themes_{day}.json")
+        if os.path.exists(tp):
+            th = json.load(open(tp, encoding="utf-8")) or None
     if th is not None:
         files["live/themes.json"] = json.dumps({"date": day, "themes": th}, ensure_ascii=False, separators=(",", ":"))
     data["snaps"] = [x for x in data["snaps"] if x["t"] != snap["t"]] + [snap]
@@ -282,6 +287,11 @@ def publish(snap, th, gh, dry):
     log(f"{snap['t']} 수집 {len(snap['s'])}종목" + (f" · 1위 {top[1]} {top[3]:,.0f}억" if top else ""))
     if not dry and gh.ok():
         gh.put(files)
+        if "live/themes.json" in files:
+            _themes_sent = True
+
+
+_themes_sent = False
 
 
 def themes_today(fetch):
