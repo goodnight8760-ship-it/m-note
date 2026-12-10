@@ -372,22 +372,32 @@ def themes_today(fetch):
 
 
 def investors(k, codes):
-    """ka10063 장중 투자자별 매매 → {코드: [외인매수, 외인매도, 외인순매수, 기관매수, 기관매도, 기관순매수, 외인순매수금액(억), 기관순매수금액(억)]}
-    수량은 주. 외국인은 거래소 실시간 집계, 기관은 증권사 잠정 집계(장중 몇 차례 갱신)라 실제 확정치와 다를 수 있음."""
-    out = {}
-    for j, inv in ((0, "6"), (3, "7")):          # 6 외국인, 7 기관계. frgn_all=1 은 '외국계 창구'만이라 0(전체)으로
-        rows = k.pages("/api/dostk/mrkcond", "ka10063", {"mrkt_tp": "000", "amt_qty_tp": "1", "invsr": inv, "frgn_all": "0",
-                                                          "smtm_netprps_tp": "0", "stex_tp": "3"}, max_pages=3)
-        for r in rows:
-            c = re.sub(r"\D", "", str(r.get("stk_cd", "")))[:6]
-            if c not in codes:
-                continue
-            q = lambda n: int(abs(num(re.sub(r"^-+", "-", str(r.get(n, "0"))))))
-            net = int(num(re.sub(r"^-+", "-", str(r.get("netprps_qty", "0")))))
-            v = out.setdefault(c, [0] * 8)
-            v[j], v[j + 1], v[j + 2] = q("buy_qty"), q("sell_qty"), net
-            v[6 + j // 3] = round(num(re.sub(r"^-+", "-", str(r.get("netprps_amt", "0")))) / 100, 1)
-    return out
+    """ka10063 장중 투자자별 매매(코스피 001·코스닥 101 따로).
+    fi = {코드: [외인매수, 외인매도, 외인순매수, 기관매수, 기관매도, 기관순매수, 외인순매수금액(억), 기관순매수금액(억)]}  (codes 에 든 종목만)
+    rk = {"k"|"q": {"f"|"o": {"buy": [...10], "sell": [...10]}}}  행 = [코드, 이름, 등락률, 순매수수량, 순매수금액(억), 매수수량, 매도수량]
+    수량은 주. 외국인은 거래소 집계, 기관은 증권사 잠정 집계(장중 몇 차례 갱신)라 확정치와 다를 수 있음."""
+    sg = lambda v: num(re.sub(r"^-+", "-", str(v or "0")))
+    fi, rk = {}, {}
+    for mk, mt in (("k", "001"), ("q", "101")):
+        for key, j, inv in (("f", 0, "6"), ("o", 3, "7")):          # 6 외국인, 7 기관계. frgn_all=1 은 '외국계 창구'만이라 0(전체)
+            rows = k.pages("/api/dostk/mrkcond", "ka10063", {"mrkt_tp": mt, "amt_qty_tp": "1", "invsr": inv, "frgn_all": "0",
+                                                              "smtm_netprps_tp": "0", "stex_tp": "3"}, max_pages=3)
+            L = []
+            for r in rows:
+                c = re.sub(r"\D", "", str(r.get("stk_cd", "")))[:6]
+                name = str(r.get("stk_nm", "")).strip()
+                if len(c) != 6:
+                    continue
+                b, sl, net = int(abs(sg(r.get("buy_qty")))), int(abs(sg(r.get("sell_qty")))), int(sg(r.get("netprps_qty")))
+                amt = round(sg(r.get("netprps_amt")) / 100, 1)          # 백만원 → 억
+                if c in codes:
+                    v = fi.setdefault(c, [0] * 8)
+                    v[j], v[j + 1], v[j + 2], v[6 + j // 3] = b, sl, net, amt
+                if not ETF_RE.search(name):
+                    L.append([c, name, round(sg(r.get("flu_rt")), 2), net, amt, b, sl])
+            L.sort(key=lambda x: -x[4])
+            rk.setdefault(mk, {})[key] = {"buy": [x for x in L if x[4] > 0][:10], "sell": [x for x in L[::-1] if x[4] < 0][:10]}
+    return fi, rk
 
 
 def run_once(k, gh, dry):
@@ -404,8 +414,8 @@ def run_once(k, gh, dry):
     if _last_inv is None or time.time() - _last_inv >= 300 or "15:30" <= hm <= "15:45":   # 5분마다 + 마감 직후
         try:
             codes = {r[0] for r in snap["s"] + snap.get("up", [])}
-            fi = investors(k, codes)
-            extra = dict(extra or {}, fi=fi, fiT=hm)
+            fi, rk = investors(k, codes)
+            extra = dict(extra or {}, fi=fi, fiT=hm, ivr=rk)
             _last_inv = time.time()
         except Exception as e:
             log(f"외인·기관 매매 실패(계속 진행): {e}")

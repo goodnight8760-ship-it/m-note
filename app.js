@@ -33,8 +33,9 @@
     radar: '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="13" width="4" height="8" rx="1"/><rect x="10" y="8" width="4" height="13" rx="1"/><rect x="17" y="3" width="4" height="18" rx="1"/></svg>',
     events: '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M7 2h2v2h6V2h2v2h3a1 1 0 0 1 1 1v15a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h3zm-2 7v10h14V9zm5.6 7.4-2.8-2.8 1.4-1.4 1.4 1.4 4.2-4.2 1.4 1.4z"/></svg>',
   };
-  const MAIN = [["brief", "1분시황"], ["flow", "지수·수급"], ["news", "당일뉴스"], ["radar", "주도테마"], ["events", "일정이슈"]];
-  const TABS = ["brief", "flow", "news", "radar", "events", "pattern", "watch", "dart"];
+  IC.inv = '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="8" cy="7" r="3.2"/><circle cx="16.5" cy="8" r="2.7"/><path d="M2 19c0-3.3 2.7-6 6-6s6 2.7 6 6v1H2zM14.6 20v-1c0-1.9-.7-3.6-1.9-4.9A5 5 0 0 1 22 17v3z"/></svg>';
+  const MAIN = [["brief", "1분시황"], ["flow", "지수·수급"], ["inv", "외인·기관"], ["news", "당일뉴스"], ["radar", "주도테마"], ["events", "일정이슈"]];
+  const TABS = ["brief", "flow", "inv", "news", "radar", "events", "pattern", "watch", "dart"];
   const ALIAS = { home: "events" };
   const fromHash = () => { const h = location.hash.slice(1); return TABS.includes(h) ? h : ALIAS[h] || null; };
   const S = { tab: fromHash() || "brief", day: null, themes: {}, tIdx: null, follow: true, hist: null, news: null, dart: null, mkt: null,
@@ -525,6 +526,30 @@
     const one = (lb, b, sl, n, amt) => `<div class="fi"><em>${lb}</em><b class="${n > 0 ? "up" : n < 0 ? "dn" : "mu"}">${n > 0 ? "+" : n < 0 ? "−" : ""}${qf(n)}</b>${amt ? `<span class="mu">${amt > 0 ? "+" : ""}${amt.toLocaleString()}억</span>` : ""}<span class="mu sm">매수 ${qf(b)} · 매도 ${qf(sl)}</span></div>`;
     return `<div class="fil">${one("외인", v[0], v[1], v[2], v[6])}${one("기관", v[3], v[4], v[5], v[7])}</div>`;
   }
+  // ══ 외인·기관 순매수 상위 (키움 ka10063, 수집기가 5분마다) ══
+  function inv() {
+    if (!S.day) return noData();
+    const V = S.day.ivr, mk = S.ivMk || "k", side = S.ivSide || "buy";
+    setTimeout(() => {
+      document.querySelectorAll("[data-ivm]").forEach((b) => b.onclick = () => { S.ivMk = b.dataset.ivm; render(); });
+      document.querySelectorAll("[data-ivs]").forEach((b) => b.onclick = () => { S.ivSide = b.dataset.ivs; render(); });
+    });
+    const head = `<div class="sh rdh"><div><small>FOREIGN · INSTITUTION</small><h2>${fmtD(S.day.date)} 외인·기관 ${side === "buy" ? "순매수" : "순매도"} 상위</h2></div>
+      <span class="r"><span class="seg"><button data-ivm="k" class="${mk === "k" ? "on" : ""}">코스피</button><button data-ivm="q" class="${mk === "q" ? "on" : ""}">코스닥</button></span>
+      <span class="seg"><button data-ivs="buy" class="${side === "buy" ? "on" : ""}">순매수</button><button data-ivs="sell" class="${side === "sell" ? "on" : ""}">순매도</button></span></span></div>`;
+    if (!V?.[mk]) return head + '<div class="card mu">아직 받은 외인·기관 매매가 없습니다. PC 수집기(run.bat)를 최신으로 다시 켜면 5분 안에 채워집니다.</div>';
+    const F = V[mk].f?.[side] || [], O = V[mk].o?.[side] || [];
+    const both = new Set(F.map((x) => x[0]).filter((c) => O.some((y) => y[0] === c)));
+    const list = (L, who) => L.map((x, i) => `<div class="ivr${both.has(x[0]) ? " both" : ""}"><b class="no">${i + 1}</b>
+        <div class="nm">${nlink(x[0], x[1])}${newsIcon(x[1])} ${pct(x[2], 1)}${both.has(x[0]) ? '<span class="pill hot">동반</span>' : ""}
+          <div class="sub">매수 ${qf(x[5])} · 매도 ${qf(x[6])}</div></div>
+        <div class="v"><b class="${x[4] > 0 ? "up" : "dn"} num">${x[4] > 0 ? "+" : ""}${Math.round(x[4]).toLocaleString()}억</b><div class="sub num">${x[3] > 0 ? "+" : "−"}${qf(x[3])}</div></div></div>`).join("") || '<div class="mu" style="padding:10px 0">없음</div>';
+    const BT = [...both].map((c) => F.find((x) => x[0] === c));
+    return head + `${BT.length ? `<div class="card" style="margin-bottom:12px"><b>외인·기관 동반 ${side === "buy" ? "순매수" : "순매도"}</b> <span class="mu">${BT.map((x) => nlink(x[0], x[1])).join(", ")}</span></div>` : ""}
+      <div class="g2"><div><div class="sh"><h2>외국인</h2><span class="r sub">순${side === "buy" ? "매수" : "매도"} 금액순</span></div><div class="card">${list(F)}</div></div>
+      <div><div class="sh"><h2>기관</h2><span class="r sub">순${side === "buy" ? "매수" : "매도"} 금액순</span></div><div class="card">${list(O)}</div></div></div>
+      <div class="sub" style="margin-top:8px">${esc(S.day.fiT || "")} 기준 · 키움 장중 투자자별 매매(ETF 제외). 외국인은 거래소 집계, 기관은 증권사 잠정 집계라 장 마감 뒤 확정치와 다를 수 있습니다.</div>`;
+  }
   function pattern() {
     if (!snaps().length) return noData();
     const sn = snaps(), i = S.follow ? sn.length - 1 : Math.min(S.tIdx ?? sn.length - 1, sn.length - 1), t = sn[i].t, P = Radar.patterns(sn, t);
@@ -780,7 +805,7 @@
     if (auto === true && document.activeElement?.matches("textarea, input[type=search], input[type=text], input[type=range]")) return;
     document.querySelectorAll("[data-tab]").forEach((b) => b.classList.toggle("on", b.dataset.tab === S.tab));
     status(); ticker();
-    const f = { brief, flow, news, radar, events, pattern, watch, dart }[S.tab] || brief;
+    const f = { brief, flow, inv, news, radar, events, pattern, watch, dart }[S.tab] || brief;
     const y = scrollY; main.innerHTML = f(); if (auto === true) scrollTo(0, y);
     bindTime(); bindCal();
     const dm = $("#dmemo"); if (dm) dm.oninput = () => { if (dm.value.trim()) DM[S.sel] = dm.value; else delete DM[S.sel]; saveAll(); };
