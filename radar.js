@@ -115,6 +115,14 @@
     const pmIn = half ? stocks.filter((x) => !x.big && x.aft >= C.PM_IN).sort((a, b) => b.aft - a.aft) : [];
     return { t: cur.t, themes, solo, big, pmIn, patterns: patterns(snaps, cur.t) };
   }
+  // 한 종목의 테마(자체 분류 > 키움 테마 중 가장 작은 것). 순위표처럼 오르지 않은 종목에도 씀
+  function themeOf(code, name, themeMap) {
+    const own = OWN[name] || OWN[code];
+    if (own) return own;
+    let best = null, bn = 1e9;
+    for (const [n, codes] of Object.entries(themeMap || {})) if (codes.includes(code) && codes.length < bn) { best = n; bn = codes.length; }
+    return best;
+  }
   function minToT(m) { return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"); }
 
   /* ── 수급 패턴 4가지 ─────────────────────────────────────
@@ -244,5 +252,5 @@
     return out;
   }
 
-  G.Radar = { alerts, build, patterns, judge, series, fixMap, setOwn, own: () => OWN, NAMES, C, P, toMin, minToT };
+  G.Radar = { alerts, build, patterns, judge, series, fixMap, setOwn, themeOf, own: () => OWN, NAMES, C, P, toMin, minToT };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -381,9 +381,14 @@
     const thOf = new Map(); for (const g of R.themes) for (const x of g.stocks) thOf.set(x.code, g.name);
     const pool = new Map(); for (const r of cur.s.concat(cur.up || [])) if (!ETF.test(r[1]) && !pool.has(r[0])) pool.set(r[0], r);
     const top = [...pool.values()].filter((r) => S.rkBy === "amt" || r[3] >= 100).sort((a, b) => S.rkBy === "amt" ? b[3] - a[3] : b[2] - a[2]).slice(0, 20);
+    // 순위표는 덜 오른 대형주도 자기 테마를 보여 줌(주도테마 배정 > 자체 분류 > 키움 테마)
+    const fm = Radar.fixMap(S.themes);
+    for (const r of top) if (!thOf.has(r[0])) { const th = Radar.themeOf(r[0], r[1], fm); if (th) thOf.set(r[0], th); }
     const cnt = new Map(); for (const r of top) { const th = thOf.get(r[0]); if (th) cnt.set(th, (cnt.get(th) || 0) + 1); }
     const cntL = [...cnt].sort((a, b) => b[1] - a[1]);
-    const chipC = (code) => { const c = col.get(thOf.get(code)); return c ? `background:color-mix(in srgb,${c} 16%,transparent)` : ""; };
+    const rcol = new Map(col); let pj = col.size;
+    for (const [nm] of cntL) if (!rcol.has(nm)) rcol.set(nm, PAL[pj++ % PAL.length]);
+    const chipC = (code) => { const c = rcol.get(thOf.get(code)); return c ? `background:color-mix(in srgb,${c} 16%,transparent)` : ""; };
     const key = S.rdBy === "in" ? "inflow" : S.rdBy === "pm" ? "aft" : "sum";
     const TH = R.themes.slice().sort((a, b) => (b[key] || 0) - (a[key] || 0)).slice(0, 16);
     const tot = R.themes.reduce((s, g) => s + g.sum, 0) || 1;
@@ -404,9 +409,9 @@
       document.querySelectorAll("[data-rd]").forEach((b) => b.onclick = () => { S.rdBy = b.dataset.rd; render(); });
     });
     return `<div class="rkh">테마별 실시간 순위 <span class="num" style="font-weight:600;opacity:.8;font-size:13px">${esc(t)}</span><span class="seg"><button data-rk="rate" class="${S.rkBy === "rate" ? "on" : ""}">등락률</button><button data-rk="amt" class="${S.rkBy === "amt" ? "on" : ""}">거래대금</button></span></div>
-      <div class="card" style="margin-top:8px"><div class="rkl">${top.map((r, j) => `<div><b>${j + 1}</b><span class="tg" style="${chipC(r[0])}">${nlink(r[0], r[1])}</span><span class="r">${S.rkBy === "amt" ? `<span class="mu num">${won(r[3])}</span> ` : ""}${pct(r[2], 1)}</span></div>`).join("")}</div>
-        <div class="share">${cntL.map(([nm, v]) => `<i style="width:${v / top.length * 100}%;background:${col.get(nm)}"></i>`).join("")}</div>
-        <div class="lgd">${cntL.map(([nm, v]) => `<span><i style="background:${col.get(nm)}"></i>${esc(nm)} ${v}</span>`).join("")}</div></div>
+      <div class="card" style="margin-top:8px"><div class="rkl">${top.map((r, j) => `<div><b>${j + 1}</b><span class="tg" style="${chipC(r[0])}">${nlink(r[0], r[1])}</span>${thOf.get(r[0]) ? `<small class="tgn">${esc(thOf.get(r[0]))}</small>` : ""}<span class="r">${S.rkBy === "amt" ? `<span class="mu num">${won(r[3])}</span> ` : ""}${pct(r[2], 1)}</span></div>`).join("")}</div>
+        <div class="share">${cntL.map(([nm, v]) => `<i style="width:${v / top.length * 100}%;background:${rcol.get(nm)}"></i>`).join("")}</div>
+        <div class="lgd">${cntL.map(([nm, v]) => `<span><i style="background:${rcol.get(nm)}"></i>${esc(nm)} ${v}</span>`).join("")}</div></div>
       <div class="sh rdh" style="margin-top:30px"><div><small>THEME RADAR</small><h2>실시간 주도테마</h2></div>${S.day.sample ? '<span class="pill">예시 데이터</span>' : ""}
         <span class="r"><span class="seg"><button data-rd="sum" class="${S.rdBy === "sum" ? "on" : ""}">누적 대금</button><button data-rd="in" class="${S.rdBy === "in" ? "on" : ""}">최근 30분</button><button data-rd="pm" class="${S.rdBy === "pm" ? "on" : ""}">14시 이후</button></span></span></div>
       <div class="tl"><input type="range" id="tr" min="0" max="${sn.length - 1}" value="${i}" aria-label="시각"><span class="t" id="tl">${esc(t)}</span>${S.follow ? '<span class="st live" style="padding:2px 8px"><i></i><span>실시간</span></span>' : '<span class="pill">다시보기</span>'}</div>
