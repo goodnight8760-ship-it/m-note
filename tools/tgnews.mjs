@@ -21,9 +21,11 @@ async function page(ch, before) {
     const text = ent(tx).split("\n").map((x) => x.trim()).filter(Boolean);
     if (!text.length) continue;
     const kst = new Date(new Date(tm).getTime() + 9 * 3600e3).toISOString();
-    let title = text[0];
-    if (title.length < 12 && text[1]) title += " " + text[1];          // [속보] 같은 짧은 머리말이면 다음 줄까지
-    const link = blk.match(/class="tgme_widget_message_text[\s\S]*?href="(https?:\/\/(?!t\.me)[^"]+)"/)?.[1] || null;
+    const clean = (x) => x.replace(/^[\s✅☑️✔️🔥📌👉>»\-•]+/u, "").trim();
+    let title = clean(text[0]);
+    if (title.length < 12 && text[1]) title += " " + clean(text[1]);          // [속보] 같은 짧은 머리말이면 다음 줄까지
+    const link = ent(blk.match(/class="tgme_widget_message_text[\s\S]*?href="(https?:\/\/(?!t\.me)[^"]+)"/)?.[1] || "") || null;
+    if (!link && title.length < 15) continue;                         // 링크 없는 짧은 잡담은 뺌
     out.push({ id: +id, ch, d: kst.slice(0, 10), t: kst.slice(11, 16), title: title.slice(0, 140), url: `https://t.me/${ch}/${id}`, src: link });
   }
   return out;

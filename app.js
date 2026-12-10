@@ -64,13 +64,20 @@
     const a = await Data.get("theme-data", "auto.json");
     if (a?.names) { S.auto = a; Radar.setOwn(MANUAL, Object.fromEntries(Object.entries(a.names).map(([n, v]) => [n, v[0]]))); S.alertCache = null; }
   }
+  // 텔레그램 속보(tg-data, 5분마다 수집) — 3분마다 다시 읽음
+  async function loadTg() {
+    if (S.tgAt && Date.now() - S.tgAt < 180e3) return;
+    S.tgAt = Date.now();
+    const v = await Data.get("tg-data", "tg.json");
+    if (v?.items) S.tg = v;
+  }
   async function loadMarket() { const m = await Data.get("market-data", "market.json"); if (m) S.mkt = m; }
   const once = (key, branch, path, empty) => {
     if (S[key] || S[key + "P"]) return;
     S[key + "P"] = Data.get(branch, path).then((v) => { S[key] = v || empty; S[key + "P"] = null; render(true); });
   };
   async function tick() {
-    await Promise.all([loadLive(), loadMarket(), loadAuto()]);
+    await Promise.all([loadLive(), loadMarket(), loadAuto(), loadTg()]);
     render(true);
   }
   setInterval(() => { S.tkI++; ticker(); }, 3500);
@@ -113,6 +120,8 @@
   function newsFor(names) {
     const all = [...(S.news?.feat || []), ...(S.news?.themes || []).flatMap((t) => t.items)];
     for (const n of names) { const a = all.find((x) => x.title.includes(n)); if (a) return a; }
+    const tg = (S.tg?.items || []).filter((x) => x.d === today());
+    for (const n of names) { const a = tg.find((x) => x.title.includes(n)); if (a) return { title: a.title, url: a.src || a.url }; }
     return null;
   }
   function alertsNow() {
@@ -656,6 +665,29 @@
     if (!sr || sr.length < 2) return "";
     return `<span style="display:inline-block;width:110px;height:24px;vertical-align:middle">${spark(sr.map((x, i) => [i, x[1]]), "var(--br)", 110, 24)}</span>`;
   }
+  // 텔레그램 속보: 시각·제목(원문 링크)·언급 종목
+  let _nm = null, _nmKey = "";
+  function stockNames() {
+    const last = snaps().slice(-1)[0], k = (last?.t || "") + Object.keys(window.SECTORS || {}).length;
+    if (_nm && _nmKey === k) return _nm;
+    const m = new Map();
+    for (const r of last ? last.s.concat(last.up || []) : []) if (!ETF.test(r[1]) && r[1].length >= 2) m.set(r[1], r[0]);
+    for (const l of Object.values(window.SECTORS || {})) for (const n of l) if (n.length >= 2 && !m.has(n)) m.set(n, null);
+    _nm = [...m].sort((a, b) => b[0].length - a[0].length); _nmKey = k;
+    return _nm;
+  }
+  function tgSection() {
+    const I = S.tg?.items || [], L = I.filter((x) => x.d === I[0]?.d);      // 가장 최근 날짜 글
+    if (!L.length) return "";
+    const N = stockNames(), cur = new Map((snaps().slice(-1)[0]?.s || []).map((r) => [r[0], r]));
+    const tagOf = (title) => { const out = []; let t = title; for (const [n, c] of N) if (t.includes(n)) { out.push([n, c]); t = t.split(n).join(" "); if (out.length >= 3) break; } return out; };
+    const open = S.tgOpen, show = open ? L.slice(0, 120) : L.slice(0, 12);
+    setTimeout(() => { const b = document.querySelector("[data-tgm]"); if (b) b.onclick = () => { S.tgOpen = !S.tgOpen; render(); }; });
+    return `<div class="sh"><h2>텔레그램 속보 <span class="sub">${esc(fmtD(L[0].d))}</span></h2><span class="r sub">${(S.tg.channels || []).map((c) => "@" + esc(c)).join(", ")} · ${esc(S.tg.updated || "")} · 제목만</span></div>
+      <div class="card tgl">${show.map((x) => `<div class="tgr"><span class="mu num">${esc(x.t)}</span><a href="${esc(x.src || x.url)}" target="_blank" rel="noopener">${esc(x.title)}</a>
+        <span class="tgs">${tagOf(x.title).map(([n, c]) => c ? `<a data-c="${esc(c)}" class="pill">${esc(n)}${cur.get(c) ? ` ${cur.get(c)[2] > 0 ? "+" : ""}${cur.get(c)[2].toFixed(1)}%` : ""}</a>` : `<span class="pill">${esc(n)}</span>`).join("")}<a class="mu" href="${esc(x.url)}" target="_blank" rel="noopener" title="텔레그램 원문">↗</a></span></div>`).join("")}
+      ${L.length > 12 ? `<button class="more" data-tgm>${open ? "접기" : `더보기 (${L.length - 12}건)`}</button>` : ""}</div>`;
+  }
   function news() {
     once("news", "news-data", "news.json", { themes: [] });
     if (!S.news) return loading;
@@ -676,6 +708,7 @@
     return `<div class="sh"><h2 style="font-size:16px">${fmtD(today())}</h2><span class="r">${esc(S.news.updated || "")} · ${esc(S.news.source || "")}</span></div>
       <div class="mat">재료 성격 ${["신선", "연속", "확장"].map((l) => `<button class="b-${l}${S.nLabel.includes(l) ? " on" : ""}" data-lb="${l}" title="${{ 신선: "처음 나온 재료", 연속: "며칠째 이어지는 재료", 확장: "큰 금액·빅네임·최대 같은 재료" }[l]}">${l} <span class="num">${cnt(l)}</span></button>`).join("")}</div>
       <div class="hotl"><span class="lbl">뉴스 관심도 급증</span>${hot.length ? hot.slice(0, 3).map((t) => `<span><span class="up">▲</span> ${esc(t.theme)} <b class="up">${t.ratio.toFixed(1)}배</b></span>`).join(" · ") : '<span class="mu">평소보다 기사가 크게 늘어난 테마 없음</span>'}<span style="margin-left:auto" class="seg"><button class="${S.nSort === "count" ? "on" : ""}" data-ns="count">기사량</button><button class="${S.nSort === "ratio" ? "on" : ""}" data-ns="ratio">관심도</button></span></div>
+      ${tgSection()}
       <div class="sh"><h2>테마별 뉴스</h2><span class="mu">${T.length}개 테마 · ${T.reduce((s, t) => s + t.show.length, 0)}건</span></div>
       <div class="card chips">${T.map((t, i) => `<button class="chip" data-go="nt${i}"><i style="background:${PAL[i % PAL.length]}"></i>${esc(t.theme)} <span class="c">${t.show.length}</span></button>`).join("")}</div>
       ${T.map((t, i) => { const open = S.nOpen[t.theme], L = open ? t.show : t.show.slice(0, 2); return `<div class="card ntc" id="nt${i}"><h3><span style="color:${PAL[i % PAL.length]}">●</span> ${esc(t.theme)} <span class="mu" style="font-weight:500">${t.show.length}건</span>${t.hot ? `<span class="pill hot">관심 ${t.ratio.toFixed(1)}배</span>` : ""}<span style="margin-left:auto">${mini(t.series)}</span></h3>
