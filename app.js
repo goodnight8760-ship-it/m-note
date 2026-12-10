@@ -386,6 +386,7 @@
     const rng = which === "aft" ? { m0: 930, m1: 1200, ticks: [930, 1020, 1110, 1200] } : { m0: 480, m1: 530, ticks: [480, 505, 530] };
     return `<div class="sh"><h2 style="font-size:16px">${fmtD(S.day.date)} 넥스트레이드 <span class="mu" style="font-size:12px">${esc(last.t)} 기준</span></h2><span class="r">${sBar} ${mkBar}</span></div>
       <div class="sh"><h2>${n} 투자자 순매수 (${which === "aft" ? "애프터마켓" : "프리마켓"})</h2><span class="sub">NXT만 · 누적 · 억원${which === "aft" ? ` · ${esc(base.t)} 기준 증가분` : ""}</span></div>
+      ${which === "aft" && base.t > "15:35" ? `<div class="card mu" style="font-size:13px">오늘은 ${esc(base.t)}부터 기록돼 그 이후 증가분만 보입니다. 15:30부터 수집기가 켜져 있으면 애프터 전체가 잡힙니다.</div>` : ""}
       <div class="card">${cur ? `<div class="lg">${lines.map((l) => `<span><i style="background:${l.color}"></i>${l.name}</span>`).join("")}</div>${bigChart(lines, { zero: true, zeroLabel: "0", h: 240, ...rng })}` : '<div class="mu">NXT 투자자 순매수를 받지 못했습니다(키움이 이 시간대 NXT 투자자 집계를 안 줄 수 있음).</div>'}</div>
       <div class="sh"><h2>NXT 거래대금 상위</h2><span class="sub">${which === "aft" ? "15:30 이후 거래대금" : "프리마켓 거래대금"} · 등락률은 전일 종가 대비</span></div>
       <div class="card">${rows.map((x, i) => `<div class="row"><b class="mu num" style="width:22px">${i + 1}</b>${nlink(x.r[0], x.r[1])}${newsIcon(x.r[1])}<span class="r">${pct(x.r[2])}<span class="mu num">${fx(x.r[4], 0)}</span><span class="num">${won(x.a)}</span></span></div>`).join("") || '<div class="mu">거래 없음</div>'}</div>
