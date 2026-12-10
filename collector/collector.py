@@ -408,6 +408,67 @@ def investors(k, codes):
     return fi, rk
 
 
+TG_CHANNELS = ["FastStockNews"]
+TG_EVERY = 120      # 텔레그램 속보 받는 간격(초)
+
+
+def tg_page(ch):
+    """공개 채널 웹 미리보기 t.me/s/채널 → [{id, ch, d, t, title, url, src}] (제목 첫 줄·링크만)"""
+    import html as H
+    r = requests.get(f"https://t.me/s/{ch}", headers={"User-Agent": "Mozilla/5.0", "Accept-Language": "ko"}, timeout=15)
+    r.raise_for_status()
+    out = []
+    for blk in r.text.split('class="tgme_widget_message_wrap')[1:]:
+        mid = re.search(r'data-post="[^"/]+/(\d+)"', blk)
+        tm = re.search(r'<time[^>]*datetime="([^"]+)"', blk)
+        tx = re.search(r'class="tgme_widget_message_text[^"]*"[^>]*>([\s\S]*?)</div>', blk)
+        if not (mid and tm and tx):
+            continue
+        text = re.sub(r"<br\s*/?>", "\n", tx.group(1))
+        lines = [x.strip() for x in H.unescape(re.sub(r"<[^>]+>", "", text)).split("\n") if x.strip()]
+        if not lines:
+            continue
+        clean = lambda x: re.sub(r"^[\s✅☑✔🔥📌👉>»\-•\ufe0f]+", "", x).strip()
+        title = clean(lines[0])
+        if len(title) < 12 and len(lines) > 1 and not lines[1].startswith("http"):
+            title += " " + clean(lines[1])
+        lk = re.search(r'class="tgme_widget_message_text[\s\S]*?href="(https?://(?!t\.me)[^"]+)"', blk)
+        src = H.unescape(lk.group(1)) if lk else None
+        if not src and len(title) < 15:
+            continue
+        kst = dt.datetime.fromisoformat(tm.group(1).replace("Z", "+00:00")).astimezone(KST).strftime("%Y-%m-%d %H:%M")
+        out.append({"id": int(mid.group(1)), "ch": ch, "d": kst[:10], "t": kst[11:], "title": title[:140], "url": f"https://t.me/{ch}/{mid.group(1)}", "src": src})
+    return out
+
+
+def tg_update(gh, dry):
+    """새 글이 있으면 out/tg.json 에 합쳐 tg-data 브랜치에 올림(GitHub 예약 실행은 몇십 분~몇 시간씩 밀려서 PC에서 받음)"""
+    p = os.path.join(HERE, "out", "tg.json")
+    old = json.load(open(p, encoding="utf-8")) if os.path.exists(p) else {"items": []}
+    keep = (now() - dt.timedelta(days=2)).strftime("%Y-%m-%d")
+    by = {f'{x["ch"]}/{x["id"]}': x for x in old.get("items", []) if x.get("d", "") >= keep}
+    new = 0
+    for ch in TG_CHANNELS:
+        for x in tg_page(ch):
+            k = f'{ch}/{x["id"]}'
+            if k not in by:
+                by[k] = x
+                new += 1
+    if not new:
+        return
+    items = sorted(by.values(), key=lambda x: (x["d"], x["t"], x["id"]), reverse=True)[:300 * len(TG_CHANNELS)]
+    data = {"updated": now().strftime("%Y-%m-%d %H:%M"), "channels": TG_CHANNELS, "items": items}
+    json.dump(data, open(p, "w", encoding="utf-8"), ensure_ascii=False)
+    log(f"텔레그램 새 글 {new}건")
+    if not dry and gh.ok():
+        old_b = gh.branch
+        gh.branch = "tg-data"
+        try:
+            gh.put({"tg.json": json.dumps(data, ensure_ascii=False, separators=(",", ":"))})
+        finally:
+            gh.branch = old_b
+
+
 def run_once(k, gh, dry):
     th = themes_today(lambda: themes(k))
     snap = snapshot(k)
@@ -431,6 +492,7 @@ def run_once(k, gh, dry):
 
 
 _last_special = None
+_tg_last = [0.0]
 _last_inv = None
 
 
@@ -591,6 +653,12 @@ def main():
     while True:
         t = now()
         hm = t.strftime("%H:%M")
+        if t.weekday() < 5 and START <= hm <= END and time.time() - _tg_last[0] >= TG_EVERY:
+            _tg_last[0] = time.time()
+            try:
+                tg_update(gh, dry)
+            except Exception as e:
+                log(f"텔레그램 받기 실패(다음에 다시): {e}")
         if t.weekday() < 5 and START <= hm <= END and hm != last:
             last = hm
             try:
