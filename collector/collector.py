@@ -501,6 +501,12 @@ def backfill(k, gh, dry):
 
 
 PROBES = [  # (설명, 경로, api-id, 요청) — 키움 REST 문서 기준 추정값. 결과를 보고 맞춤
+    ("장중 투자자 외국인 frgn_all=0", "/api/dostk/mrkcond", "ka10063", {"mrkt_tp": "000", "amt_qty_tp": "1", "invsr": "6", "frgn_all": "0", "smtm_netprps_tp": "0", "stex_tp": "3"}),
+    ("장중 투자자 외국인 frgn_all=1", "/api/dostk/mrkcond", "ka10063", {"mrkt_tp": "000", "amt_qty_tp": "1", "invsr": "6", "frgn_all": "1", "smtm_netprps_tp": "0", "stex_tp": "3"}),
+    ("장중 투자자 기관계", "/api/dostk/mrkcond", "ka10063", {"mrkt_tp": "000", "amt_qty_tp": "1", "invsr": "7", "frgn_all": "0", "smtm_netprps_tp": "0", "stex_tp": "3"}),
+    ("종목별 투자자 일별 삼성전자", "/api/dostk/stkinfo", "ka10059", {"dt": "", "stk_cd": "005930", "amt_qty_tp": "2", "trde_tp": "0", "unit_tp": "1"}),
+    ("종목별 투자자 일별 SK하이닉스", "/api/dostk/stkinfo", "ka10059", {"dt": "", "stk_cd": "000660", "amt_qty_tp": "2", "trde_tp": "0", "unit_tp": "1"}),
+    ("외국인 종목별 매매동향 삼성전자", "/api/dostk/frgnistt", "ka10008", {"stk_cd": "005930"}),
     ("코스피 업종현재가", "/api/dostk/sect", "ka20001", {"mrkt_tp": "0", "inds_cd": "001"}),
     ("코스닥 업종현재가", "/api/dostk/sect", "ka20001", {"mrkt_tp": "1", "inds_cd": "101"}),
     ("코스피 1분봉", "/api/dostk/chart", "ka20005", {"inds_cd": "001", "tic_scope": "1"}),
@@ -518,12 +524,13 @@ def probe(k, gh):
     """키움 REST 조회 후보들을 한 번씩 불러 응답 앞부분을 probe-data 브랜치에 올림(Claude가 읽고 맞춤)."""
     out = {"made": now().strftime("%Y-%m-%d %H:%M:%S"), "results": []}
     for name, path, api, body in PROBES:
-        body = {kk: (now().strftime("%Y%m%d") if kk == "base_dt" and not v else v) for kk, v in body.items()}
+        body = {kk: (now().strftime("%Y%m%d") if kk in ("base_dt", "dt") and not v else v) for kk, v in body.items()}
         try:
             d, cont, _ = k.post(path, api, body)
         except Exception as e:
             d, cont = {"error": str(e)}, "N"
-        short = {kk: (v[:3] if isinstance(v, list) else v) for kk, v in d.items()}
+        pick3 = lambda v: [x for x in v if isinstance(x, dict) and str(x.get("stk_cd", ""))[:6] in ("005930", "000660", "373220")][:3] or v[:3]
+        short = {kk: (pick3(v) if isinstance(v, list) else v) for kk, v in d.items()}
         lens = {kk: len(v) for kk, v in d.items() if isinstance(v, list)}
         out["results"].append({"name": name, "api": api, "path": path, "body": body, "cont": cont, "list_len": lens, "resp": short})
         log(f"[점검] {api} {name}: {d.get('return_code')} {d.get('return_msg', '')} {lens}")
