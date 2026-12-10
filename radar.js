@@ -167,6 +167,34 @@
     }
     return { step, bins, themes, moves };
   }
+
+  /* ── 종배(종가 배팅) 후보 ─────────────────────────────
+   * t(기본 15:20) 기준. 대상 = 거래대금 100억↑, +2%↑, ETF 제외.
+   * 점수: 수급패턴 1번 +2, 4번 +2, 외인·기관 동반 순매수 +2, 고가 대비 −1% 이내 +1, 주도테마(상위 5) 대장 +1. 3점↑이 후보.
+   * 외인·기관은 day.fi(수집기가 5분마다 덮어씀 → 장중엔 그 시각, 마감 뒤엔 마감 값). */
+  const JB = { MIN_AMT: 100, MIN_RATE: 2, NEAR: 0.99, PASS: 3, MAX: 12 };
+  function jongbae(day, themeMap, opt = {}) {
+    const snaps = (day.snaps || []).slice().sort((a, b) => a.t.localeCompare(b.t));
+    if (!snaps.length) return null;
+    const t = opt.t && opt.t < snaps[snaps.length - 1].t ? opt.t : snaps[snaps.length - 1].t;
+    const R = build(day, themeMap, { t });
+    if (!R) return null;
+    const P1 = new Set(R.patterns[1].map((x) => x.code)), P4 = new Set(R.patterns[4].map((x) => x.code));
+    const lead = new Set(R.themes.slice(0, 5).map((g) => g.stocks[0]?.code).filter(Boolean));
+    const thOf = new Map(); for (const g of R.themes) for (const x of g.stocks) thOf.set(x.code, g.name);
+    const fi = day.fi || {}, uni = [];
+    for (const st of series(snaps, toMin(t)).values()) {
+      const p = st.pts, last = p[p.length - 1];
+      if (!last || ETF.test(st.name) || last.amt < JB.MIN_AMT || last.rate < JB.MIN_RATE) continue;
+      const hi = Math.max(...p.map((x) => x.price)), f = fi[st.code];
+      const fl = { p1: P1.has(st.code), p4: P4.has(st.code), both: !!(f && f[2] > 0 && f[5] > 0), near: last.price >= hi * JB.NEAR, lead: lead.has(st.code) };
+      const score = (fl.p1 ? 2 : 0) + (fl.p4 ? 2 : 0) + (fl.both ? 2 : 0) + (fl.near ? 1 : 0) + (fl.lead ? 1 : 0);
+      uni.push({ code: st.code, name: st.name, rate: last.rate, amt: last.amt, hiGap: (last.price / hi - 1) * 100, score, f: fl, th: thOf.get(st.code) || null, fnet: f ? f[6] : null, onet: f ? f[7] : null });
+    }
+    const byAmt = (a, b) => b.amt - a.amt;
+    const cand = uni.filter((x) => x.score >= JB.PASS).sort((a, b) => b.score - a.score || byAmt(a, b)).slice(0, JB.MAX);
+    return { t, cand, groups: { jb: cand, jbB: uni.filter((x) => x.f.both).sort(byAmt).slice(0, 15), jbN: uni.filter((x) => x.f.near && x.rate >= 3).sort(byAmt).slice(0, 15), jbL: uni.filter((x) => x.f.lead) } };
+  }
   function minToT(m) { return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"); }
 
   /* ── 수급 패턴 4가지 ─────────────────────────────────────
@@ -296,5 +324,5 @@
     return out;
   }
 
-  G.Radar = { alerts, build, patterns, judge, series, fixMap, setOwn, themeOf, rotation, own: () => OWN, NAMES, C, P, toMin, minToT };
+  G.Radar = { alerts, build, patterns, judge, series, fixMap, setOwn, themeOf, rotation, jongbae, JB, own: () => OWN, NAMES, C, P, toMin, minToT };
 })(typeof window !== "undefined" ? window : globalThis);

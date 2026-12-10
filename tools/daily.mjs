@@ -42,6 +42,11 @@ hist.days[lt.date] = {
   inv: lastWith("inv"),
   alerts: RD.alerts(day, T, "15:30").slice(-40),
 };
+// 종배 후보(15:20 기준) + 조건별 묶음 → 성적표에서 패턴과 함께 채점
+{
+  const J = RD.jongbae(day, T, { t: "15:20" });
+  if (J) hist.days[lt.date].jb = Object.fromEntries(Object.entries(J.groups).map(([k, L]) => [k, L.map((x) => [x.code, x.name, x.rate, Math.round(x.amt), x.score])]));
+}
 // 수급패턴 다음날 성적표(Yahoo 일봉). 실패해도 기록은 올림
 let scores = (await readJson("history-data", "scores.json")) || null;
 try { scores = await scoreAll(hist, scores); } catch (e) { console.log("성적표 실패:", e.message); }

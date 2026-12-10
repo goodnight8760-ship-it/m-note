@@ -225,3 +225,6 @@ details>summary{cursor:pointer;font-weight:700}
 .ivr{display:grid;grid-template-columns:26px 1fr auto;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}.ivr:first-child{border-top:0}
 .ivr .no{color:var(--mu);text-align:center}.ivr .v{text-align:right}.ivr.both{background:color-mix(in srgb,var(--up) 5%,transparent);border-radius:8px}
 .sh .r .seg+.seg{margin-left:6px}
+.jbc{margin-bottom:14px}.jbr{display:grid;grid-template-columns:34px 1fr;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.jbr .sc{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--brs);color:var(--br);font-size:15px}
+.tg2{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}tr.sep td{border-top:2px solid var(--line)}

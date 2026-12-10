@@ -550,6 +550,22 @@
       <div><div class="sh"><h2>기관</h2><span class="r sub">순${side === "buy" ? "매수" : "매도"} 금액순</span></div><div class="card">${list(O)}</div></div></div>
       <div class="sub" style="margin-top:8px">${esc(S.day.fiT || "")} 기준 · 키움 장중 투자자별 매매(ETF 제외). 외국인은 거래소 집계, 기관은 증권사 잠정 집계라 장 마감 뒤 확정치와 다를 수 있습니다.</div>`;
   }
+  const JBN = { jb: "종배 후보 전체", jbB: "외인·기관 동반 순매수", jbN: "고가 −1% 이내 마감", jbL: "주도테마 대장" };
+  const r1 = (v) => Math.abs(v) < 10 ? (+v).toFixed(1) : Math.round(v).toLocaleString();
+  function jbCard() {
+    if (!S.follow) return "";
+    const lt = snaps().slice(-1)[0]?.t || "";
+    if (lt < "14:30") return `<div class="card jbc"><h3>오늘 종배 후보</h3><div class="mu">14:30부터 계산하고 15:20 기준으로 굳힙니다.</div></div>`;
+    const J = Radar.jongbae(S.day, S.themes, { t: "15:20" });
+    if (!J) return "";
+    const tag = (on, txt) => on ? `<span class="pill ok">${txt}</span>` : "";
+    const rows = J.cand.map((x) => `<div class="jbr"><b class="sc num">${x.score}</b>
+      <div><div>${nlink(x.code, x.name)}${newsIcon(x.name)} ${pct(x.rate, 1)} <span class="mu num">${won(x.amt)}</span>${x.th ? ` <span class="mu">· ${esc(x.th)}</span>` : ""}</div>
+      <div class="tg2">${tag(x.f.p1, "패턴1")}${tag(x.f.p4, "패턴4")}${tag(x.f.both, `외인·기관 동반${x.fnet != null ? ` (${r1(x.fnet)} / ${r1(x.onet)}억)` : ""}`)}${tag(x.f.near, `고가 ${x.hiGap.toFixed(1)}%`)}${tag(x.f.lead, "테마 대장")}</div></div></div>`).join("");
+    return `<div class="card jbc"><h3>오늘 종배 후보 <span class="sub">${esc(J.t)} 기준 · 점수 3점↑</span></h3>
+      ${rows || '<div class="mu" style="padding:8px 0">조건에 맞는 종목이 없습니다</div>'}
+      <div class="sub" style="margin-top:6px">점수: 패턴1 +2 · 패턴4 +2 · 외인·기관 동반 순매수 +2 · 고가 대비 −1% 이내 +1 · 주도테마 대장 +1 (대금 100억↑, +2%↑). 추천이 아니라 조건 검색 결과이며, 아래 성적표로 조건별 다음날 결과를 확인하세요.</div></div>`;
+  }
   function pattern() {
     if (!snaps().length) return noData();
     const sn = snaps(), i = S.follow ? sn.length - 1 : Math.min(S.tIdx ?? sn.length - 1, sn.length - 1), t = sn[i].t, P = Radar.patterns(sn, t);
@@ -557,6 +573,7 @@
       <div class="tl"><input type="range" id="tr" min="0" max="${sn.length - 1}" value="${i}" aria-label="시각"><span class="t" id="tl">${esc(t)}</span>${S.follow ? '<span class="pill hot">실시간</span>' : '<span class="pill">다시보기</span>'}</div>
       ${sn[0].t > "09:10" ? `<div class="card" style="background:var(--hl);margin-bottom:10px">오늘 수집이 <b>${esc(sn[0].t)}</b>부터라 오전 기록이 없습니다. 수급 패턴은 장 시작(09:00)부터 쌓인 기록으로 판정하므로 오늘은 나오지 않을 수 있습니다. 내일은 장 시작 전에 수집기를 켜 두세요.</div>` : ""}
       <p class="desc">${S.day.fi ? `외인·기관 = 키움 장중 집계(${esc(S.day.fiT || "")} 기준, 기관은 잠정치). ` : ""}선 = 누적 순유입 추정(억). 세로선 = 10:30 · 13:00 · 14:50. 2·3번은 15:00 이후, 4번은 오후 기록이 10개 이상 쌓여야 판정합니다.</p>
+      ${jbCard()}
       <div class="grid">${[1, 2, 3, 4].map((k) => `<div class="card"><h3>${k}. ${Radar.NAMES[k]} <span class="pill ok">${P[k].length}</span></h3><div class="sub">${DESC[k]}</div>
         ${P[k].slice(0, 12).map((x) => `<div class="pt"><span>${nlink(x.code, x.name)} ${pct(x.rate)}</span><span class="mu num">${won(x.amt)}</span>${fiLine(x.code)}${curve(x.curve)}</div>`).join("") || '<div class="mu" style="padding:10px 0">해당 없음</div>'}</div>`).join("")}</div>
       ${scoreCard()}`;
@@ -567,21 +584,22 @@
     once("score", "history-data", "scores.json", { days: {} });
     if (!S.score) return "";
     const days = Object.entries(S.score.days || {}).sort((a, b) => b[0].localeCompare(a[0]));
-    const head = `<div class="sh"><h2>다음날 성적표</h2><span class="sub">패턴이 나온 날 종가에 샀다면 다음날 시가·고가·종가 평균 수익률</span></div>`;
+    const head = `<div class="sh"><h2>다음날 성적표</h2><span class="sub">패턴·종배 조건에 걸린 날 종가에 샀다면 다음날 시가·고가·종가 평균 수익률</span></div>`;
     if (!days.length) return head + '<div class="card mu">장 마감 기록이 이틀 이상 쌓이면 여기에 패턴별 다음날 성적이 나옵니다.</div>';
-    const rows = [1, 2, 3, 4].map((k) => {
+    const KEYS = [1, 2, 3, 4, "jb", "jbB", "jbN", "jbL"], lab = (k) => JBN[k] || `${k}. ${Radar.NAMES[k]}`;
+    const rows = KEYS.map((k) => {
       const R = days.flatMap(([, d]) => d[k] || []).filter((r) => r[2] && r[6]);
       const o = R.map((r) => ret(r[2], r[3])), h = R.map((r) => ret(r[2], r[4])), c = R.map((r) => ret(r[2], r[6]));
       return [k, R.length, avg(o), avg(h), avg(c), R.length ? c.filter((x) => x > 0).length / R.length * 100 : null];
     });
     const recent = days.slice(0, 10).map(([D, d]) => {
-      const L = [1, 2, 3, 4].flatMap((k) => (d[k] || []).map((r) => [k, r])).filter(([, r]) => r[2]);
+      const L = KEYS.flatMap((k) => (d[k] || []).map((r) => [k, r])).filter(([, r]) => r[2]);
       if (!L.length) return "";
-      return `<div class="sc"><b>${esc(D)}</b>${d.final ? "" : ' <span class="pill">다음날 대기</span>'}${L.map(([k, r]) => `<div class="row"><span class="pill ok">${k}</span>${nlink(r[0], r[1])}<span class="r mu">${r[6] ? `시가 ${pct(ret(r[2], r[3]))} · 고가 ${pct(ret(r[2], r[4]))} · 종가 ${pct(ret(r[2], r[6]))}` : "다음날 대기"}</span></div>`).join("")}</div>`;
+      return `<div class="sc"><b>${esc(D)}</b>${d.final ? "" : ' <span class="pill">다음날 대기</span>'}${L.map(([k, r]) => `<div class="row"><span class="pill ok">${typeof k === "number" ? k : { jb: "종배", jbB: "동반", jbN: "고가", jbL: "대장" }[k]}</span>${nlink(r[0], r[1])}<span class="r mu">${r[6] ? `시가 ${pct(ret(r[2], r[3]))} · 고가 ${pct(ret(r[2], r[4]))} · 종가 ${pct(ret(r[2], r[6]))}` : "다음날 대기"}</span></div>`).join("")}</div>`;
     }).join("");
     return head + `<div class="card"><table><tr><td class="mu">패턴</td><td class="r mu">건수</td><td class="r mu">시가</td><td class="r mu">고가</td><td class="r mu">종가</td><td class="r mu">종가 상승 비율</td></tr>
-      ${rows.map((r) => `<tr><td>${r[0]}. ${Radar.NAMES[r[0]]}</td><td class="r">${r[1]}</td><td class="r">${pct(r[2])}</td><td class="r">${pct(r[3])}</td><td class="r">${pct(r[4])}</td><td class="r">${r[5] == null ? "-" : r[5].toFixed(0) + "%"}</td></tr>`).join("")}</table>
-      <div class="sub" style="margin-top:6px">${esc(S.score.updated || "")} 기준 · Yahoo 일봉 · 날짜당 패턴별 대금 상위 15종목. 건수가 적을 때는 참고만 하세요.</div></div>
+      ${rows.map((r) => `<tr${r[0] === "jb" ? ' class="sep"' : ""}><td>${lab(r[0])}</td><td class="r">${r[1]}</td><td class="r">${pct(r[2])}</td><td class="r">${pct(r[3])}</td><td class="r">${pct(r[4])}</td><td class="r">${r[5] == null ? "-" : r[5].toFixed(0) + "%"}</td></tr>`).join("")}</table>
+      <div class="sub" style="margin-top:6px">${esc(S.score.updated || "")} 기준 · Yahoo 일봉 · 날짜당 패턴별 대금 상위 15종목, 종배는 15:20 기준 후보·조건별 묶음. 건수가 적을 때는 참고만 하세요.</div></div>
       <details class="card" style="margin-top:10px"><summary>최근 기록</summary>${recent || '<div class="mu">없음</div>'}</details>`;
   }
 

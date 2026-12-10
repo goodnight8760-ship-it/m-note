@@ -18,6 +18,7 @@ async function candles(code, sym) {
   return null;
 }
 
+const KEYS_JB = ["jb", "jbB", "jbN", "jbL"]; // 종배 후보 전체 · 외인기관 동반 · 고가 근처 · 테마 대장
 export async function scoreAll(hist, prev) {
   const out = prev && prev.days ? prev : { days: {} };
   out.sym ||= {};
@@ -26,11 +27,12 @@ export async function scoreAll(hist, prev) {
   for (const [D, d] of Object.entries(hist.days || {}).sort()) {
     if (out.days[D]?.final || !d.patterns) continue;
     for (const k of ["1", "2", "3", "4"]) for (const x of d.patterns[k] || []) if (Array.isArray(x)) want.push([D, k, x[0], x[1]]);
+    for (const k of KEYS_JB) for (const x of d.jb?.[k] || []) want.push([D, k, x[0], x[1]]);
   }
   const cache = new Map();
   for (const code of new Set(want.map((w) => w[2]))) { cache.set(code, await candles(code, out.sym)); await new Promise((r) => setTimeout(r, 150)); }
   const touched = new Set(want.map((w) => w[0]));
-  for (const D of touched) out.days[D] = { final: true, 1: [], 2: [], 3: [], 4: [] };
+  for (const D of touched) out.days[D] = { final: true, 1: [], 2: [], 3: [], 4: [], ...Object.fromEntries(KEYS_JB.map((k) => [k, []])) };
   for (const [D, k, code, name] of want) {
     const m = cache.get(code), row = [code, name, null, null, null, null, null, null];
     if (m) {
