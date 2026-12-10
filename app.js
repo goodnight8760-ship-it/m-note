@@ -395,6 +395,23 @@
     for (const d of histDays().filter((x) => x < ds).reverse()) { if ((S.hist.days[d].themes || []).some((t) => t[0] === name)) n++; else break; }
     return n;
   }
+  // 테마 간 자금 이동: 30분 구간별 테마 순유입 히트맵 + 이동 신호
+  function rotationView(t) {
+    const R = Radar.rotation(S.day, S.themes, { t });
+    if (!R || !R.themes.length) return "";
+    const TH = R.themes.slice(0, 10), mx = Math.max(1, ...TH.flatMap((g) => g.net.map(Math.abs)));
+    const cell = (v) => { const a = Math.min(1, Math.abs(v) / mx) * 0.85 + (Math.abs(v) >= 50 ? 0.08 : 0);
+      return `<td class="num" style="background:${v > 0 ? `rgba(224,40,58,${a.toFixed(2)})` : `rgba(42,109,224,${a.toFixed(2)})`};color:${a > 0.5 ? "#fff" : "var(--tx)"}">${Math.abs(v) >= 50 ? (v > 0 ? "+" : "") + Math.round(v).toLocaleString() : ""}</td>`; };
+    const hd = R.bins.map((m) => `<th>${Radar.minToT(m)}</th>`).join("");
+    const rows = TH.map((g) => `<tr><th class="nm">${esc(g.name)}<small>${g.n}</small></th>${g.net.map(cell).join("")}<td class="num tot ${g.sum > 0 ? "up" : "dn"}">${g.sum > 0 ? "+" : ""}${Math.round(g.sum).toLocaleString()}</td></tr>`).join("");
+    const mv = R.moves.slice().reverse().map((m) => `<div class="row mvr"><span class="mu num">${Radar.minToT(m.b)}~${Radar.minToT(m.e)}</span>
+      <span><b class="dn">${esc(m.from.name)}</b> <span class="mu">${Math.round(m.from.was).toLocaleString()} → ${Math.round(m.from.now).toLocaleString()}</span></span><span class="ar">→</span>
+      <span><b class="up">${esc(m.to.name)}</b> <span class="mu">${Math.round(m.to.was).toLocaleString()} → ${Math.round(m.to.now).toLocaleString()}</span></span></div>`).join("");
+    return `<div class="sh" style="margin-top:26px"><h2>테마 간 자금 이동</h2><span class="r sub">30분 구간별 순유입 추정 · 단위 억</span></div>
+      <div class="card"><div class="hmw"><table class="hm"><tr><th></th>${hd}<th>합계</th></tr>${rows}</table></div>
+      <div class="sub" style="margin-top:6px">빨강 = 오르며 거래된 돈(유입), 파랑 = 내리며 거래된 돈(이탈). 거래대금 상위 종목을 테마별로 묶은 추정치이며 실제 계좌 간 이동은 아닙니다.</div>
+      ${mv ? `<h3 style="margin-top:14px">자금 이동 신호 <span class="sub">앞 구간보다 순유입이 300억 넘게 줄어든 테마 → 늘어난 테마</span></h3>${mv}` : ""}</div>`;
+  }
   function radar() {
     once("news", "news-data", "news.json", { themes: [] });
     once("hist", "history-data", "history.json", { days: {} });
@@ -442,6 +459,7 @@
       <div class="share" style="height:10px">${R.themes.slice(0, 10).map((g) => `<i style="width:${g.sum / tot * 100}%;background:${col.get(g.name)}"></i>`).join("")}</div>
       <div class="lgd" style="margin-bottom:14px">${R.themes.slice(0, 6).map((g) => `<span><i style="background:${col.get(g.name)}"></i><b style="color:var(--tx)">${esc(g.name)}</b> ${(g.sum / tot * 100).toFixed(0)}%</span>`).join("")}</div>
       <div class="tgrid">${TH.map(card).join("") || '<div class="empty">2% 넘게 오른 테마가 아직 없습니다</div>'}</div>
+      ${rotationView(t)}
       <div class="g2" style="margin-top:6px">
         <div><div class="sh"><h2>레이더 알림</h2><span class="r">${A.length}건</span></div><div class="card">${alertList(A, 12)}</div></div>
         <div>${R.pmIn.length ? `<div class="sh"><h2>오후 유입</h2><span class="r">14:00 이후 대금 ${Radar.C.PM_IN}억↑</span></div><div class="card">${R.pmIn.slice(0, 10).map((x) => `<div class="row">${nlink(x.code, x.name)}${newsIcon(x.name)}<span class="r">${pct(x.rate)}<span class="num">+${won(x.aft)}</span></span></div>`).join("")}</div>` : ""}

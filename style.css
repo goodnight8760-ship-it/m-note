@@ -204,3 +204,11 @@ details>summary{cursor:pointer;font-weight:700}
   .cal .d{min-height:58px;padding:3px}.grid,.tgrid{grid-template-columns:1fr}
   .flow .it{grid-template-columns:70px 1fr}
 }
+
+.hmw{overflow-x:auto}
+.hm{border-collapse:separate;border-spacing:2px;font-size:12px;width:100%;min-width:720px}
+.hm th{font-weight:600;color:var(--mu);font-size:11px;padding:2px 4px;white-space:nowrap}
+.hm th.nm{text-align:left;color:var(--tx);font-size:12.5px}.hm th.nm small{margin-left:4px;color:var(--mu);font-weight:400}
+.hm td{text-align:center;padding:6px 2px;border-radius:4px;min-width:44px}
+.hm td.tot{background:var(--soft);font-weight:700}
+.mvr{gap:10px;flex-wrap:wrap}.mvr .ar{color:var(--mu);font-weight:700}

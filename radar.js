@@ -124,6 +124,49 @@
     for (const [n, codes] of Object.entries(themeMap || {})) if (codes.includes(code) && codes.length < bn) { best = n; bn = codes.length; }
     return best;
   }
+
+  /* ── 테마 간 자금 이동 ──────────────────────────────────
+   * 상위 종목마다 테마(자체 분류 > 키움)를 하나씩 붙이고, 구간(30분)마다
+   * '거래대금 증가분 × 가격 방향' 을 테마별로 더함(수급패턴과 같은 추정 방식).
+   * 이동 = 앞 구간보다 순유입이 크게 줄어든 테마 → 크게 늘어난 테마. 실제 계좌 간 이동이 아닌 추정. */
+  function rotation(day, themeMap, opt = {}) {
+    themeMap = fixMap(themeMap);
+    const step = opt.step || 30, MIN = opt.min || 300;
+    const snaps = (day.snaps || []).slice().sort((a, b) => a.t.localeCompare(b.t));
+    if (!snaps.length) return null;
+    const now = toMin(opt.t || snaps[snaps.length - 1].t);
+    const nb = Math.max(1, Math.ceil((Math.min(now, CLOSE) - OPEN) / step));
+    const T = new Map();
+    for (const st of series(snaps, now).values()) {
+      if (ETF.test(st.name)) continue;
+      const th = themeOf(st.code, st.name, themeMap);
+      if (!th) continue;
+      if (!T.has(th)) T.set(th, { name: th, net: Array(nb).fill(0), gross: Array(nb).fill(0), codes: new Set() });
+      const g = T.get(th), p = st.pts;
+      g.codes.add(st.code);
+      for (let i = 1; i < p.length; i++) {
+        if (p[i].bf !== p[i - 1].bf) continue; // 분봉으로 채운 기록 ↔ 실제 수집 이음새는 대금 기준이 달라 건너뜀
+        const d = Math.max(0, p[i].amt - p[i - 1].amt), sg = Math.sign(p[i].price - p[i - 1].price);
+        const b = Math.min(nb - 1, Math.max(0, Math.floor((p[i].m - 1 - OPEN) / step)));
+        g.net[b] += sg * d; g.gross[b] += d;
+      }
+    }
+    const themes = [...T.values()].filter((g) => g.codes.size >= 2)
+      .map((g) => ({ ...g, n: g.codes.size, sum: g.net.reduce((a, b) => a + b, 0), act: g.gross.reduce((a, b) => a + b, 0) }))
+      .sort((a, b) => b.act - a.act);
+    const bins = Array.from({ length: nb }, (_, i) => OPEN + i * step);
+    const moves = [];
+    for (let b = 1; b < nb; b++) {
+      let out = null, inn = null;
+      for (const g of themes) {
+        const d = g.net[b] - g.net[b - 1];
+        if (d <= -MIN && g.net[b - 1] > 0 && (!out || d < out.d)) out = { name: g.name, d, was: g.net[b - 1], now: g.net[b] };
+        if (d >= MIN && g.net[b] > 0 && (!inn || d > inn.d)) inn = { name: g.name, d, was: g.net[b - 1], now: g.net[b] };
+      }
+      if (out && inn && out.name !== inn.name) moves.push({ from: out, to: inn, b: bins[b], e: bins[b] + step });
+    }
+    return { step, bins, themes, moves };
+  }
   function minToT(m) { return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"); }
 
   /* ── 수급 패턴 4가지 ─────────────────────────────────────
@@ -147,7 +190,7 @@
       if (m < OPEN || m > Math.min(CLOSE, upto)) continue;
       for (const r of s.s) {
         if (!map.has(r[0])) map.set(r[0], { code: r[0], name: r[1], pts: [] });
-        map.get(r[0]).pts.push({ m, amt: r[3], price: r[4], rate: r[2] });
+        map.get(r[0]).pts.push({ m, amt: r[3], price: r[4], rate: r[2], bf: !!s.bf });
       }
     }
     return map;
@@ -253,5 +296,5 @@
     return out;
   }
 
-  G.Radar = { alerts, build, patterns, judge, series, fixMap, setOwn, themeOf, own: () => OWN, NAMES, C, P, toMin, minToT };
+  G.Radar = { alerts, build, patterns, judge, series, fixMap, setOwn, themeOf, rotation, own: () => OWN, NAMES, C, P, toMin, minToT };
 })(typeof window !== "undefined" ? window : globalThis);
