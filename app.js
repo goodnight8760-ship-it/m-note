@@ -64,9 +64,9 @@
     const a = await Data.get("theme-data", "auto.json");
     if (a?.names) { S.auto = a; Radar.setOwn(MANUAL, Object.fromEntries(Object.entries(a.names).map(([n, v]) => [n, v[0]]))); S.alertCache = null; }
   }
-  // 텔레그램 속보(tg-data, 5분마다 수집) — 3분마다 다시 읽음
+  // 텔레그램 속보(tg-data, PC 수집기가 2분마다) — 화면 새로고침(90초) 때마다 1분 넘었으면 다시 읽음
   async function loadTg() {
-    if (S.tgAt && Date.now() - S.tgAt < 180e3) return;
+    if (S.tgAt && Date.now() - S.tgAt < 60e3) return;
     S.tgAt = Date.now();
     const v = await Data.get("tg-data", "tg.json");
     if (v?.items) S.tg = v;
