@@ -676,6 +676,20 @@
     _nm = [...m].sort((a, b) => b[0].length - a[0].length); _nmKey = k;
     return _nm;
   }
+  // 속보 관련 종목: ① 제목에 나온 종목의 테마 ② 제목 키워드로 추정한 테마 → 그 테마 종목 중 오늘 거래대금 큰 순
+  const KWRE = (window.THEME_KW || []).map(([re, th]) => [new RegExp(re), th]);
+  function relatedOf(title, tags) {
+    const last = snaps().slice(-1)[0], cur = new Map((last ? last.s.concat(last.up || []) : []).map((r) => [r[1], r]));
+    const fm = Radar.fixMap(S.themes), ths = [];
+    for (const [n, c] of tags) { const th = MANUAL[n] || (c ? Radar.themeOf(c, n, fm) : null); if (th && !ths.includes(th)) ths.push(th); }
+    for (const [re, th] of KWRE) if (re.test(title) && !ths.includes(th)) ths.push(th);
+    const skip = new Set(tags.map((t) => t[0]));
+    return ths.slice(0, 2).map((th) => {
+      const L = (window.SECTORS?.[th] || []).filter((n) => !skip.has(n));
+      const act = L.filter((n) => cur.has(n)).sort((a, b) => cur.get(b)[3] - cur.get(a)[3]).slice(0, 4).map((n) => [n, cur.get(n)]);
+      return [th, act.length ? act : L.slice(0, 3).map((n) => [n, null])];
+    }).filter(([, L]) => L.length);
+  }
   function tgSection() {
     const I = S.tg?.items || [], L = I.filter((x) => x.d === I[0]?.d);      // 가장 최근 날짜 글
     if (!L.length) return "";
@@ -685,7 +699,8 @@
     setTimeout(() => { const b = document.querySelector("[data-tgm]"); if (b) b.onclick = () => { S.tgOpen = !S.tgOpen; render(); }; });
     return `<div class="sh"><h2>텔레그램 속보 <span class="sub">${esc(fmtD(L[0].d))}</span></h2><span class="r sub">${(S.tg.channels || []).map((c) => "@" + esc(c)).join(", ")} · ${esc(S.tg.updated || "")} · 제목만</span></div>
       <div class="card tgl">${show.map((x) => `<div class="tgr"><span class="mu num">${esc(x.t)}</span><a href="${esc(x.src || x.url)}" target="_blank" rel="noopener">${esc(x.title)}</a>
-        <span class="tgs">${tagOf(x.title).map(([n, c]) => c ? `<a data-c="${esc(c)}" class="pill">${esc(n)}${cur.get(c) ? ` ${cur.get(c)[2] > 0 ? "+" : ""}${cur.get(c)[2].toFixed(1)}%` : ""}</a>` : `<span class="pill">${esc(n)}</span>`).join("")}<a class="mu" href="${esc(x.url)}" target="_blank" rel="noopener" title="텔레그램 원문">↗</a></span></div>`).join("")}
+        <span class="tgs">${tagOf(x.title).map(([n, c]) => c ? `<a data-c="${esc(c)}" class="pill">${esc(n)}${cur.get(c) ? ` ${cur.get(c)[2] > 0 ? "+" : ""}${cur.get(c)[2].toFixed(1)}%` : ""}</a>` : `<span class="pill">${esc(n)}</span>`).join("")}<a class="mu" href="${esc(x.url)}" target="_blank" rel="noopener" title="텔레그램 원문">↗</a></span>
+        ${((R) => R.length ? `<div class="tgrel">${R.map(([th, L]) => `<span><em>${esc(th)}</em>${L.map(([n, r]) => r ? `<a data-c="${esc(r[0])}">${esc(n)} <span class="${r[2] > 0 ? "up" : r[2] < 0 ? "dn" : "mu"}">${r[2] > 0 ? "+" : ""}${r[2].toFixed(1)}%</span></a>` : `<span class="mu">${esc(n)}</span>`).join(" · ")}</span>`).join("")}</div>` : "")(relatedOf(x.title, tagOf(x.title)))}</div>`).join("")}
       ${L.length > 12 ? `<button class="more" data-tgm>${open ? "접기" : `더보기 (${L.length - 12}건)`}</button>` : ""}</div>`;
   }
   function news() {
