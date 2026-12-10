@@ -1,0 +1,1093 @@
+{
+ "made": "2026-12-10 15:55:50",
+ "results": [
+  {
+   "name": "장중 투자자 외국인 frgn_all=0",
+   "api": "ka10063",
+   "path": "/api/dostk/mrkcond",
+   "body": {
+    "mrkt_tp": "000",
+    "amt_qty_tp": "1",
+    "invsr": "6",
+    "frgn_all": "0",
+    "smtm_netprps_tp": "0",
+    "stex_tp": "3"
+   },
+   "cont": "Y",
+   "list_len": {
+    "opmr_invsr_trde": 800
+   },
+   "resp": {
+    "opmr_invsr_trde": [
+     {
+      "stk_cd": "000660_AL",
+      "stk_nm": "SK하이닉스",
+      "cur_prc": "+1265000",
+      "pre_sig": "2",
+      "pred_pre": "+36000",
+      "flu_rt": "+2.93",
+      "acc_trde_qty": "4519345",
+      "netprps_amt": "+106726",
+      "prev_netprps_amt": "+107436",
+      "buy_amt": "+291746",
+      "netprps_amt_irds": "--710",
+      "buy_amt_irds": "+10366",
+      "sell_amt": "--185020",
+      "sell_amt_irds": "+11076",
+      "netprps_qty": "+84000",
+      "prev_pot_netprps_qty": "+84000",
+      "netprps_irds": "0",
+      "buy_qty": "+229000",
+      "buy_qty_irds": "+9000",
+      "sell_qty": "--145000",
+      "sell_qty_irds": "+9000"
+     },
+     {
+      "stk_cd": "005930_AL",
+      "stk_nm": "삼성전자",
+      "cur_prc": "+187200",
+      "pre_sig": "2",
+      "pred_pre": "+4800",
+      "flu_rt": "+2.63",
+      "acc_trde_qty": "32657235",
+      "netprps_amt": "+211776",
+      "prev_netprps_amt": "+135328",
+      "buy_amt": "+483609",
+      "netprps_amt_irds": "+76449",
+      "buy_amt_irds": "+85921",
+      "sell_amt": "--271832",
+      "sell_amt_irds": "+9472",
+      "netprps_qty": "+1133000",
+      "prev_pot_netprps_qty": "+721000",
+      "netprps_irds": "+412000",
+      "buy_qty": "+2582000",
+      "buy_qty_irds": "+461000",
+      "sell_qty": "--1449000",
+      "sell_qty_irds": "+49000"
+     }
+    ],
+    "return_code": 0,
+    "return_msg": "정상적으로 처리되었습니다"
+   }
+  },
+  {
+   "name": "장중 투자자 외국인 frgn_all=1",
+   "api": "ka10063",
+   "path": "/api/dostk/mrkcond",
+   "body": {
+    "mrkt_tp": "000",
+    "amt_qty_tp": "1",
+    "invsr": "6",
+    "frgn_all": "1",
+    "smtm_netprps_tp": "0",
+    "stex_tp": "3"
+   },
+   "cont": "Y",
+   "list_len": {
+    "opmr_invsr_trde": 800
+   },
+   "resp": {
+    "opmr_invsr_trde": [
+     {
+      "stk_cd": "000660_AL",
+      "stk_nm": "SK하이닉스",
+      "cur_prc": "+1265000",
+      "pre_sig": "2",
+      "pred_pre": "+36000",
+      "flu_rt": "+2.93",
+      "acc_trde_qty": "4519345",
+      "netprps_amt": "+105859",
+      "prev_netprps_amt": "+105859",
+      "buy_amt": "+105859",
+      "netprps_amt_irds": "0",
+      "buy_amt_irds": "0",
+      "sell_amt": "0",
+      "sell_amt_irds": "0",
+      "netprps_qty": "+81213",
+      "prev_pot_netprps_qty": "+81213",
+      "netprps_irds": "0",
+      "buy_qty": "+81213",
+      "buy_qty_irds": "0",
+      "sell_qty": "0",
+      "sell_qty_irds": "0"
+     },
+     {
+      "stk_cd": "005930_AL",
+      "stk_nm": "삼성전자",
+      "cur_prc": "+187200",
+      "pre_sig": "2",
+      "pred_pre": "+4800",
+      "flu_rt": "+2.63",
+      "acc_trde_qty": "32657235",
+      "netprps_amt": "--46819",
+      "prev_netprps_amt": "--43640",
+      "buy_amt": "+139877",
+      "netprps_amt_irds": "--3180",
+      "buy_amt_irds": "0",
+      "sell_amt": "--186696",
+      "sell_amt_irds": "+3180",
+      "netprps_qty": "--256818",
+      "prev_pot_netprps_qty": "--239875",
+      "netprps_irds": "--16943",
+      "buy_qty": "+737202",
+      "buy_qty_irds": "0",
+      "sell_qty": "--994020",
+      "sell_qty_irds": "+16943"
+     }
+    ],
+    "return_code": 0,
+    "return_msg": "정상적으로 처리되었습니다"
+   }
+  },
+  {
+   "name": "장중 투자자 기관계",
+   "api": "ka10063",
+   "path": "/api/dostk/mrkcond",
+   "body": {
+    "mrkt_tp": "000",
+    "amt_qty_tp": "1",
+    "invsr": "7",
+    "frgn_all": "0",
+    "smtm_netprps_tp": "0",
+    "stex_tp": "3"
+   },
+   "cont": "N",
+   "list_len": {
+    "opmr_invsr_trde": 600
+   },
+   "resp": {
+    "opmr_invsr_trde": [
+     {
+      "stk_cd": "000660_AL",
+      "stk_nm": "SK하이닉스",
+      "cur_prc": "+1265000",
+      "pre_sig": "2",
+      "pred_pre": "+36000",
+      "flu_rt": "+2.93",
+      "acc_trde_qty": "4519345",
+      "netprps_amt": "--907",
+      "prev_netprps_amt": "+6395",
+      "buy_amt": "+466284",
+      "netprps_amt_irds": "--7302",
+      "buy_amt_irds": "+57004",
+      "sell_amt": "--467191",
+      "sell_amt_irds": "+64306",
+      "netprps_qty": "--1000",
+      "prev_pot_netprps_qty": "+5000",
+      "netprps_irds": "--6000",
+      "buy_qty": "+366000",
+      "buy_qty_irds": "+46000",
+      "sell_qty": "--367000",
+      "sell_qty_irds": "+52000"
+     },
+     {
+      "stk_cd": "005930_AL",
+      "stk_nm": "삼성전자",
+      "cur_prc": "+187200",
+      "pre_sig": "2",
+      "pred_pre": "+4800",
+      "flu_rt": "+2.63",
+      "acc_trde_qty": "32657236",
+      "netprps_amt": "+61809",
+      "prev_netprps_amt": "+53625",
+      "buy_amt": "+576697",
+      "netprps_amt_irds": "+8184",
+      "buy_amt_irds": "+71384",
+      "sell_amt": "--514888",
+      "sell_amt_irds": "+63200",
+      "netprps_qty": "+330000",
+      "prev_pot_netprps_qty": "+286000",
+      "netprps_irds": "+44000",
+      "buy_qty": "+3079000",
+      "buy_qty_irds": "+384000",
+      "sell_qty": "--2749000",
+      "sell_qty_irds": "+340000"
+     },
+     {
+      "stk_cd": "373220_AL",
+      "stk_nm": "LG에너지솔루션",
+      "cur_prc": "+339500",
+      "pre_sig": "2",
+      "pred_pre": "+7000",
+      "flu_rt": "+2.11",
+      "acc_trde_qty": "373960",
+      "netprps_amt": "+4070",
+      "prev_netprps_amt": "+3069",
+      "buy_amt": "+6790",
+      "netprps_amt_irds": "+1001",
+      "buy_amt_irds": "+1675",
+      "sell_amt": "--2720",
+      "sell_amt_irds": "+674",
+      "netprps_qty": "+12000",
+      "prev_pot_netprps_qty": "+9000",
+      "netprps_irds": "+3000",
+      "buy_qty": "+20000",
+      "buy_qty_irds": "+5000",
+      "sell_qty": "--8000",
+      "sell_qty_irds": "+2000"
+     }
+    ],
+    "return_code": 0,
+    "return_msg": "정상적으로 처리되었습니다"
+   }
+  },
+  {
+   "name": "종목별 투자자 일별 삼성전자",
+   "api": "ka10059",
+   "path": "/api/dostk/stkinfo",
+   "body": {
+    "dt": "20261210",
+    "stk_cd": "005930",
+    "amt_qty_tp": "2",
+    "trde_tp": "0",
+    "unit_tp": "1"
+   },
+   "cont": "Y",
+   "list_len": {
+    "stk_invsr_orgn": 100
+   },
+   "resp": {
+    "stk_invsr_orgn": [
+     {
+      "dt": "20261210",
+      "cur_prc": "+186900",
+      "pre_sig": "2",
+      "pred_pre": "+4500",
+      "flu_rt": "+247",
+      "acc_trde_qty": "24601327",
+      "acc_trde_prica": "4609882",
+      "ind_invsr": "-367063",
+      "frgnr_invsr": "322518",
+      "orgn": "94920",
+      "fnnc_invt": "-759112",
+      "insrnc": "150365",
+      "invtrt": "584718",
+      "etc_fnnc": "7181",
+      "bank": "-3890",
+      "penfnd_etc": "-61665",
+      "samo_fund": "177323",
+      "natn": "0",
+      "etc_corp": "-40669",
+      "natfor": "-9706"
+     },
+     {
+      "dt": "20261209",
+      "cur_prc": "-182400",
+      "pre_sig": "5",
+      "pred_pre": "-4600",
+      "flu_rt": "-246",
+      "acc_trde_qty": "11748076",
+      "acc_trde_prica": "2142730",
+      "ind_invsr": "2287148",
+      "frgnr_invsr": "-700580",
+      "orgn": "-1732537",
+      "fnnc_invt": "-1189586",
+      "insrnc": "-1843",
+      "invtrt": "32291",
+      "etc_fnnc": "-3479",
+      "bank": "1302",
+      "penfnd_etc": "-159689",
+      "samo_fund": "-411533",
+      "natn": "0",
+      "etc_corp": "133136",
+      "natfor": "12833"
+     },
+     {
+      "dt": "20261208",
+      "cur_prc": "+186200",
+      "pre_sig": "2",
+      "pred_pre": "+700",
+      "flu_rt": "+38",
+      "acc_trde_qty": "12428867",
+      "acc_trde_prica": "2295559",
+      "ind_invsr": "1119988",
+      "frgnr_invsr": "-1099793",
+      "orgn": "-56744",
+      "fnnc_invt": "-314943",
+      "insrnc": "65285",
+      "invtrt": "998",
+      "etc_fnnc": "-1455",
+      "bank": "6801",
+      "penfnd_etc": "289422",
+      "samo_fund": "-102852",
+      "natn": "0",
+      "etc_corp": "39051",
+      "natfor": "-2502"
+     }
+    ],
+    "return_code": 0,
+    "return_msg": "정상적으로 처리되었습니다"
+   }
+  },
+  {
+   "name": "종목별 투자자 일별 SK하이닉스",
+   "api": "ka10059",
+   "path": "/api/dostk/stkinfo",
+   "body": {
+    "dt": "20261210",
+    "stk_cd": "000660",
+    "amt_qty_tp": "2",
+    "trde_tp": "0",
+    "unit_tp": "1"
+   },
+   "cont": "Y",
+   "list_len": {
+    "stk_invsr_orgn": 100
+   },
+   "resp": {
+    "stk_invsr_orgn": [
+     {
+      "dt": "20261210",
+      "cur_prc": "+1268000",
+      "pre_sig": "2",
+      "pred_pre": "+39000",
+      "flu_rt": "+317",
+      "acc_trde_qty": "3134487",
+      "acc_trde_prica": "3999784",
+      "ind_invsr": "-421704",
+      "frgnr_invsr": "-337592",
+      "orgn": "86989",
+      "fnnc_invt": "48600",
+      "insrnc": "8041",
+      "invtrt": "25618",
+      "etc_fnnc": "153",
+      "bank": "-335",
+      "penfnd_etc": "-16657",
+      "samo_fund": "21569",
+      "natn": "0",
+      "etc_corp": "673342",
+      "natfor": "-1035"
+     },
+     {
+      "dt": "20261209",
+      "cur_prc": "-1232000",
+      "pre_sig": "5",
+      "pred_pre": "-38000",
+      "flu_rt": "-299",
+      "acc_trde_qty": "2189951",
+      "acc_trde_prica": "2713232",
+      "ind_invsr": "61934",
+      "frgnr_invsr": "-527561",
+      "orgn": "-234521",
+      "fnnc_invt": "-93155",
+      "insrnc": "-1698",
+      "invtrt": "-59223",
+      "etc_fnnc": "-396",
+      "bank": "-9",
+      "penfnd_etc": "-50220",
+      "samo_fund": "-29820",
+      "natn": "0",
+      "etc_corp": "699865",
+      "natfor": "283"
+     },
+     {
+      "dt": "20261208",
+      "cur_prc": "+1261000",
+      "pre_sig": "2",
+      "pred_pre": "+27000",
+      "flu_rt": "+219",
+      "acc_trde_qty": "3214110",
+      "acc_trde_prica": "3981135",
+      "ind_invsr": "-200669",
+      "frgnr_invsr": "-417914",
+      "orgn": "-76265",
+      "fnnc_invt": "-63174",
+      "insrnc": "5663",
+      "invtrt": "25695",
+      "etc_fnnc": "-324",
+      "bank": "188",
+      "penfnd_etc": "-40687",
+      "samo_fund": "-3626",
+      "natn": "0",
+      "etc_corp": "694681",
+      "natfor": "167"
+     }
+    ],
+    "return_code": 0,
+    "return_msg": "정상적으로 처리되었습니다"
+   }
+  },
+  {
+   "name": "외국인 종목별 매매동향 삼성전자",
+   "api": "ka10008",
+   "path": "/api/dostk/frgnistt",
+   "body": {
+    "stk_cd": "005930"
+   },
+   "cont": "Y",
+   "list_len": {
+    "stk_frgnr": 50
+   },
+   "resp": {
+    "stk_frgnr": [
+     {
+      "dt": "20261210",
+      "close_pric": "+186900",
+      "pred_pre": "+4500",
+      "trde_qty": "24601327",
+      "chg_qty": "0",
+      "poss_stkcnt": "2687401061",
+      "wght": "+45.97",
+      "gain_pos_stkcnt": "3158877547",
+      "frgnr_limit": "5846278608",
+      "frgnr_limit_irds": "0",
+      "limit_exh_rt": "+45.97"
+     },
+     {
+      "dt": "20261209",
+      "close_pric": "-182400",
+      "pred_pre": "-4600",
+      "trde_qty": "11748076",
+      "chg_qty": "-1254559",
+      "poss_stkcnt": "2687401061",
+      "wght": "+45.97",
+      "gain_pos_stkcnt": "3158877547",
+      "frgnr_limit": "5846278608",
+      "frgnr_limit_irds": "0",
+      "limit_exh_rt": "+45.97"
+     },
+     {
+      "dt": "20261208",
+      "close_pric": "+186200",
+      "pred_pre": "+700",
+      "trde_qty": "12428867",
+      "chg_qty": "-715121",
+      "poss_stkcnt": "2688655620",
+      "wght": "+45.99",
+      "gain_pos_stkcnt": "3157622988",
+      "frgnr_limit": "5846278608",
+      "frgnr_limit_irds": "0",
+      "limit_exh_rt": "+45.99"
+     }
+    ],
+    "return_code": 0,
+    "return_msg": "정상적으로 처리되었습니다"
+   }
+  },
+  {
+   "name": "코스피 업종현재가",
+   "api": "ka20001",
+   "path": "/api/dostk/sect",
+   "body": {
+    "mrkt_tp": "0",
+    "inds_cd": "001"
+   },
+   "cont": "Y",
+   "list_len": {
+    "inds_cur_prc_tm": 20
+   },
+   "resp": {
+    "cur_prc": "+5351.09",
+    "pred_pre_sig": "2",
+    "pred_pre": "+90.21",
+    "flu_rt": "+1.71",
+    "trde_qty": "249755",
+    "trde_prica": "19859063",
+    "trde_frmatn_stk_num": "910",
+    "trde_frmatn_rt": "+97.33",
+    "open_pric": "+5424.23",
+    "high_pric": "+5445.97",
+    "low_pric": "+5292.49",
+    "upl": "1",
+    "rising": "431",
+    "stdns": "53",
+    "fall": "426",
+    "lst": "0",
+    "52wk_hgst_pric": "+9385.59",
+    "52wk_hgst_pric_dt": "20260619",
+    "52wk_hgst_pric_pre_rt": "-42.99",
+    "52wk_lwst_pric": "-3935.14",
+    "52wk_lwst_pric_dt": "20251202",
+    "52wk_lwst_pric_pre_rt": "+35.98",
+    "inds_cur_prc_tm": [
+     {
+      "tm_n": "888888",
+      "cur_prc_n": "+5351.09",
+      "pred_pre_sig_n": "2",
+      "pred_pre_n": "+90.21",
+      "flu_rt_n": "1.71",
+      "trde_qty_n": "215",
+      "acc_trde_qty_n": "249755"
+     },
+     {
+      "tm_n": "153240",
+      "cur_prc_n": "+5351.13",
+      "pred_pre_sig_n": "2",
+      "pred_pre_n": "+90.25",
+      "flu_rt_n": "1.72",
+      "trde_qty_n": "645",
+      "acc_trde_qty_n": "249540"
+     },
+     {
+      "tm_n": "153230",
+      "cur_prc_n": "+5351.06",
+      "pred_pre_sig_n": "2",
+      "pred_pre_n": "+90.18",
+      "flu_rt_n": "1.71",
+      "trde_qty_n": "16",
+      "acc_trde_qty_n": "248895"
+     }
+    ],
+    "return_code": 0,
+    "return_msg": "정상적으로 처리되었습니다"
+   }
+  },
+  {
+   "name": "코스닥 업종현재가",
+   "api": "ka20001",
+   "path": "/api/dostk/sect",
+   "body": {
+    "mrkt_tp": "1",
+    "inds_cd": "101"
+   },
+   "cont": "Y",
+   "list_len": {
+    "inds_cur_prc_tm": 20
+   },
+   "resp": {
+    "cur_prc": "+733.78",
+    "pred_pre_sig": "2",
+    "pred_pre": "+9.15",
+    "flu_rt": "+1.26",
+    "trde_qty": "672160",
+    "trde_prica": "9686572",
+    "trde_frmatn_stk_num": "1746",
+    "trde_frmatn_rt": "+95.15",
+    "open_pric": "+740.90",
+    "high_pric": "+746.43",
+    "low_pric": "-721.36",
+    "upl": "5",
+    "rising": "963",
+    "stdns": "116",
+    "fall": "667",
+    "lst": "0",
+    "52wk_hgst_pric": "+1229.42",
+    "52wk_hgst_pric_dt": "20260427",
+    "52wk_hgst_pric_pre_rt": "-40.31",
+    "52wk_lwst_pric": "-618.74",
+    "52wk_lwst_pric_dt": "20261123",
+    "52wk_lwst_pric_pre_rt": "+18.59",
+    "inds_cur_prc_tm": [
+     {
+      "tm_n": "888888",
+      "cur_prc_n": "+733.78",
+      "pred_pre_sig_n": "2",
+      "pred_pre_n": "+9.15",
+      "flu_rt_n": "1.26",
+      "trde_qty_n": "741",
+      "acc_trde_qty_n": "672160"
+     },
+     {
+      "tm_n": "153230",
+      "cur_prc_n": "+733.73",
+      "pred_pre_sig_n": "2",
+      "pred_pre_n": "+9.10",
+      "flu_rt_n": "1.26",
+      "trde_qty_n": "245",
+      "acc_trde_qty_n": "671419"
+     },
+     {
+      "tm_n": "153220",
+      "cur_prc_n": "+733.73",
+      "pred_pre_sig_n": "2",
+      "pred_pre_n": "+9.10",
+      "flu_rt_n": "1.26",
+      "trde_qty_n": "50",
+      "acc_trde_qty_n": "671174"
+     }
+    ],
+    "return_code": 0,
+    "return_msg": "정상적으로 처리되었습니다"
+   }
+  },
+  {
+   "name": "코스피 1분봉",
+   "api": "ka20005",
+   "path": "/api/dostk/chart",
+   "body": {
+    "inds_cd": "001",
+    "tic_scope": "1"
+   },
+   "cont": "Y",
+   "list_len": {
+    "inds_min_pole_qry": 900
+   },
+   "resp": {
+    "inds_cd": "001",
+    "inds_min_pole_qry": [
+     {
+      "cur_prc": "+535109",
+      "trde_qty": "54547",
+      "cntr_tm": "20261210153000",
+      "open_pric": "+536864",
+      "high_pric": "+536864",
+      "low_pric": "+535095",
+      "acc_trde_qty": "249755",
+      "pred_pre": "+9021",
+      "pred_pre_sig": "2"
+     },
+     {
+      "cur_prc": "+536864",
+      "trde_qty": "87",
+      "cntr_tm": "20261210152000",
+      "open_pric": "+536864",
+      "high_pric": "+536864",
+      "low_pric": "+536864",
+      "acc_trde_qty": "195208",
+      "pred_pre": "+10776",
+      "pred_pre_sig": "2"
+     },
+     {
+      "cur_prc": "+536824",
+      "trde_qty": "661",
+      "cntr_tm": "20261210151900",
+      "open_pric": "+536601",
+      "high_pric": "+536831",
+      "low_pric": "+536601",
+      "acc_trde_qty": "195121",
+      "pred_pre": "+10736",
+      "pred_pre_sig": "2"
+     }
+    ],
+    "return_code": 0,
+    "return_msg": "정상적으로 처리되었습니다"
+   }
+  },
+  {
+   "name": "업종별 투자자 순매수",
+   "api": "ka10051",
+   "path": "/api/dostk/sect",
+   "body": {
+    "mrkt_tp": "0",
+    "amt_qty_tp": "0",
+    "base_dt": "20261210",
+    "stex_tp": "3"
+   },
+   "cont": "N",
+   "list_len": {
+    "inds_netprps": 28
+   },
+   "resp": {
+    "inds_netprps": [
+     {
+      "inds_cd": "001_AL",
+      "inds_nm": "종합(KOSPI)",
+      "cur_prc": "+535109",
+      "pre_smbol": "2",
+      "pred_pre": "+9021",
+      "flu_rt": "171",
+      "trde_qty": "249755",
+      "sc_netprps": "-3052",
+      "insrnc_netprps": "+792",
+      "invtrt_netprps": "+3927",
+      "bank_netprps": "+3",
+      "jnsinkm_netprps": "+108",
+      "endw_netprps": "-633",
+      "etc_corp_netprps": "+9458",
+      "ind_netprps": "-9805",
+      "frgnr_netprps": "-2754",
+      "native_trmt_frgnr_netprps": "-1",
+      "natn_netprps": "+0",
+      "samo_fund_netprps": "+1956",
+      "orgn_netprps": "+3101"
+     },
+     {
+      "inds_cd": "002_AL",
+      "inds_nm": "대형주",
+      "cur_prc": "+575817",
+      "pre_smbol": "2",
+      "pred_pre": "+10721",
+      "flu_rt": "190",
+      "trde_qty": "105148",
+      "sc_netprps": "-3325",
+      "insrnc_netprps": "+608",
+      "invtrt_netprps": "+2536",
+      "bank_netprps": "-4",
+      "jnsinkm_netprps": "+96",
+      "endw_netprps": "-340",
+      "etc_corp_netprps": "+9081",
+      "ind_netprps": "-10074",
+      "frgnr_netprps": "-406",
+      "native_trmt_frgnr_netprps": "-0",
+      "natn_netprps": "+0",
+      "samo_fund_netprps": "+1829",
+      "orgn_netprps": "+1401"
+     },
+     {
+      "inds_cd": "003_AL",
+      "inds_nm": "중형주",
+      "cur_prc": "+376795",
+      "pre_smbol": "2",
+      "pred_pre": "+163",
+      "flu_rt": "4",
+      "trde_qty": "65045",
+      "sc_netprps": "+264",
+      "insrnc_netprps": "+179",
+      "invtrt_netprps": "+1462",
+      "bank_netprps": "+7",
+      "jnsinkm_netprps": "+0",
+      "endw_netprps": "+80",
+      "etc_corp_netprps": "+102",
+      "ind_netprps": "-90",
+      "frgnr_netprps": "-2091",
+      "native_trmt_frgnr_netprps": "-3",
+      "natn_netprps": "+0",
+      "samo_fund_netprps": "+91",
+      "orgn_netprps": "+2083"
+     }
+    ],
+    "return_code": 0,
+    "return_msg": "정상적으로 처리되었습니다"
+   }
+  },
+  {
+   "name": "장중 투자자별 매매",
+   "api": "ka10063",
+   "path": "/api/dostk/mrkcond",
+   "body": {
+    "mrkt_tp": "000",
+    "amt_qty_tp": "1",
+    "invsr": "6",
+    "frgn_all": "1",
+    "smtm_netprps_tp": "0",
+    "stex_tp": "3"
+   },
+   "cont": "Y",
+   "list_len": {
+    "opmr_invsr_trde": 800
+   },
+   "resp": {
+    "opmr_invsr_trde": [
+     {
+      "stk_cd": "000660_AL",
+      "stk_nm": "SK하이닉스",
+      "cur_prc": "+1264000",
+      "pre_sig": "2",
+      "pred_pre": "+35000",
+      "flu_rt": "+2.85",
+      "acc_trde_qty": "4519356",
+      "netprps_amt": "+105859",
+      "prev_netprps_amt": "+105859",
+      "buy_amt": "+105859",
+      "netprps_amt_irds": "0",
+      "buy_amt_irds": "0",
+      "sell_amt": "0",
+      "sell_amt_irds": "0",
+      "netprps_qty": "+81213",
+      "prev_pot_netprps_qty": "+81213",
+      "netprps_irds": "0",
+      "buy_qty": "+81213",
+      "buy_qty_irds": "0",
+      "sell_qty": "0",
+      "sell_qty_irds": "0"
+     },
+     {
+      "stk_cd": "005930_AL",
+      "stk_nm": "삼성전자",
+      "cur_prc": "+187200",
+      "pre_sig": "2",
+      "pred_pre": "+4800",
+      "flu_rt": "+2.63",
+      "acc_trde_qty": "32657385",
+      "netprps_amt": "--46819",
+      "prev_netprps_amt": "--43640",
+      "buy_amt": "+139877",
+      "netprps_amt_irds": "--3180",
+      "buy_amt_irds": "0",
+      "sell_amt": "--186696",
+      "sell_amt_irds": "+3180",
+      "netprps_qty": "--256818",
+      "prev_pot_netprps_qty": "--239875",
+      "netprps_irds": "--16943",
+      "buy_qty": "+737202",
+      "buy_qty_irds": "0",
+      "sell_qty": "--994020",
+      "sell_qty_irds": "+16943"
+     }
+    ],
+    "return_code": 0,
+    "return_msg": "정상적으로 처리되었습니다"
+   }
+  },
+  {
+   "name": "장중 투자자별 매매상위",
+   "api": "ka10065",
+   "path": "/api/dostk/rkinfo",
+   "body": {
+    "trde_tp": "1",
+    "mrkt_tp": "000",
+    "orgn_tp": "9000"
+   },
+   "cont": "N",
+   "list_len": {
+    "opmr_invsr_trde_upper": 100
+   },
+   "resp": {
+    "opmr_invsr_trde_upper": [
+     {
+      "stk_cd": "005930",
+      "stk_nm": "삼성전자",
+      "sel_qty": "-1449000",
+      "buy_qty": "+2582000",
+      "netslmt": "+1133000"
+     },
+     {
+      "stk_cd": "000660",
+      "stk_nm": "SK하이닉스",
+      "sel_qty": "-145000",
+      "buy_qty": "+229000",
+      "netslmt": "+84000"
+     }
+    ],
+    "return_code": 0,
+    "return_msg": "정상적으로 처리되었습니다"
+   }
+  },
+  {
+   "name": "신고가",
+   "api": "ka10016",
+   "path": "/api/dostk/stkinfo",
+   "body": {
+    "mrkt_tp": "000",
+    "ntl_tp": "1",
+    "high_low_close_tp": "1",
+    "stk_cnd": "0",
+    "trde_qty_tp": "00000",
+    "crd_cnd": "0",
+    "updown_incls": "0",
+    "dt": "250",
+    "stex_tp": "1"
+   },
+   "cont": "N",
+   "list_len": {
+    "ntl_pric": 40
+   },
+   "resp": {
+    "ntl_pric": [
+     {
+      "stk_cd": "0007F0",
+      "stk_nm": "KODEX 27-12 회사채(AA-이상)액티브",
+      "cur_prc": "10300",
+      "pred_pre_sig": "3",
+      "pred_pre": "0",
+      "flu_rt": "0.00",
+      "trde_qty": "65877",
+      "pred_trde_qty_pre_rt": "+386.90",
+      "sel_bid": "10300",
+      "buy_bid": "-10295",
+      "high_pric": "10305",
+      "low_pric": "10040"
+     },
+     {
+      "stk_cd": "0016X0",
+      "stk_nm": "SOL 중단기회사채(A-이상)액티브",
+      "cur_prc": "+52235",
+      "pred_pre_sig": "2",
+      "pred_pre": "+10",
+      "flu_rt": "+0.02",
+      "trde_qty": "746",
+      "pred_trde_qty_pre_rt": "+137.13",
+      "sel_bid": "+52235",
+      "buy_bid": "+52230",
+      "high_pric": "52250",
+      "low_pric": "50485"
+     },
+     {
+      "stk_cd": "0061Z0",
+      "stk_nm": "RISE 단기특수은행채액티브",
+      "cur_prc": "+51465",
+      "pred_pre_sig": "2",
+      "pred_pre": "+25",
+      "flu_rt": "+0.05",
+      "trde_qty": "418",
+      "pred_trde_qty_pre_rt": "+282.43",
+      "sel_bid": "+51465",
+      "buy_bid": "+51460",
+      "high_pric": "51465",
+      "low_pric": "49980"
+     }
+    ],
+    "return_code": 0,
+    "return_msg": "정상적으로 처리되었습니다"
+   }
+  },
+  {
+   "name": "상한가",
+   "api": "ka10017",
+   "path": "/api/dostk/stkinfo",
+   "body": {
+    "mrkt_tp": "000",
+    "updown_tp": "1",
+    "sort_tp": "3",
+    "stk_cnd": "0",
+    "trde_qty_tp": "0000",
+    "crd_cnd": "0",
+    "trde_gold_tp": "0",
+    "stex_tp": "1"
+   },
+   "cont": "N",
+   "list_len": {
+    "updown_pric": 6
+   },
+   "resp": {
+    "updown_pric": [
+     {
+      "stk_cd": "950160",
+      "stk_infr": "25",
+      "stk_nm": "코오롱티슈진",
+      "cur_prc": "+13260",
+      "pred_pre_sig": "1",
+      "pred_pre": "+3060",
+      "flu_rt": "+30.00",
+      "trde_qty": "11906837",
+      "pred_trde_qty": "18854215",
+      "sel_req": "0",
+      "sel_bid": "0",
+      "buy_bid": "0",
+      "buy_req": "0",
+      "cnt": "1"
+     },
+     {
+      "stk_cd": "289220",
+      "stk_infr": "25",
+      "stk_nm": "자이언트스텝",
+      "cur_prc": "+1994",
+      "pred_pre_sig": "1",
+      "pred_pre": "+460",
+      "flu_rt": "+29.99",
+      "trde_qty": "3154175",
+      "pred_trde_qty": "1874160",
+      "sel_req": "0",
+      "sel_bid": "0",
+      "buy_bid": "0",
+      "buy_req": "0",
+      "cnt": "2"
+     },
+     {
+      "stk_cd": "066910",
+      "stk_infr": "25",
+      "stk_nm": "손오공",
+      "cur_prc": "+1697",
+      "pred_pre_sig": "1",
+      "pred_pre": "+391",
+      "flu_rt": "+29.94",
+      "trde_qty": "565707",
+      "pred_trde_qty": "36163",
+      "sel_req": "0",
+      "sel_bid": "0",
+      "buy_bid": "0",
+      "buy_req": "0",
+      "cnt": "1"
+     }
+    ],
+    "return_code": 0,
+    "return_msg": "정상적으로 처리되었습니다"
+   }
+  },
+  {
+   "name": "실시간 조회순위",
+   "api": "ka00198",
+   "path": "/api/dostk/stkinfo",
+   "body": {
+    "qry_tp": "5"
+   },
+   "cont": "N",
+   "list_len": {
+    "item_inq_rank": 20
+   },
+   "resp": {
+    "item_inq_rank": [
+     {
+      "stk_nm": "삼성전자",
+      "bigd_rank": "1",
+      "rank_chg": "0",
+      "rank_chg_sign": "",
+      "past_curr_prc": "+187200",
+      "base_comp_sign": "2",
+      "base_comp_chgr": "+2.63",
+      "prev_base_sign": "3",
+      "prev_base_chgr": "0.00",
+      "dt": "20261210",
+      "tm": "155530",
+      "stk_cd": "005930"
+     },
+     {
+      "stk_nm": "SK하이닉스",
+      "bigd_rank": "2",
+      "rank_chg": "0",
+      "rank_chg_sign": "",
+      "past_curr_prc": "+1264000",
+      "base_comp_sign": "2",
+      "base_comp_chgr": "+2.85",
+      "prev_base_sign": "3",
+      "prev_base_chgr": "0.00",
+      "dt": "20261210",
+      "tm": "155530",
+      "stk_cd": "000660"
+     }
+    ],
+    "return_code": 0,
+    "return_msg": "정상적으로 처리되었습니다"
+   }
+  },
+  {
+   "name": "주식기본정보",
+   "api": "ka10001",
+   "path": "/api/dostk/stkinfo",
+   "body": {
+    "stk_cd": "005930"
+   },
+   "cont": "N",
+   "list_len": {},
+   "resp": {
+    "stk_cd": "005930",
+    "stk_nm": "삼성전자",
+    "setl_mm": "12",
+    "fav": "100",
+    "cap": "7780",
+    "flo_stk": "5846279",
+    "crd_rt": "+0.27",
+    "oyr_hgst": "+374500",
+    "oyr_lwst": "-120200",
+    "mac": "10926695",
+    "mac_wght": "",
+    "for_exh_rt": "+45.97",
+    "repl_pric": "131320",
+    "per": "28.48",
+    "eps": "6564",
+    "roe": "10.9",
+    "pbr": "2.92",
+    "ev": "10.96",
+    "bps": "63997",
+    "sale_amt": "3336059",
+    "bus_pro": "436011",
+    "cup_nga": "452068",
+    "250hgst": "+374500",
+    "250lwst": "-101000",
+    "open_pric": "+190000",
+    "high_pric": "+191700",
+    "low_pric": "+184100",
+    "upl_pric": "+237000",
+    "lst_pric": "-127700",
+    "base_pric": "182400",
+    "exp_cntr_pric": "",
+    "exp_cntr_qty": "",
+    "250hgst_pric_dt": "20260619",
+    "250hgst_pric_pre_rt": "-50.09",
+    "250lwst_pric_dt": "20251202",
+    "250lwst_pric_pre_rt": "+85.05",
+    "cur_prc": "+186900",
+    "pre_sig": "2",
+    "pred_pre": "+4500",
+    "flu_rt": "+2.47",
+    "trde_qty": "24601327",
+    "trde_pre": "+209.41",
+    "fav_unit": "원",
+    "dstr_stk": "4383374",
+    "dstr_rt": "75.0",
+    "return_code": 0,
+    "return_msg": "정상적으로 처리되었습니다"
+   }
+  }
+ ]
+}
