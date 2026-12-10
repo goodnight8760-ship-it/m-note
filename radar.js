@@ -45,6 +45,10 @@
     return fixed.get(m);
   }
 
+  // 자체 분류(종목명·코드 → 테마). 있으면 키움 테마보다 먼저 씀: 사람 표 > 기사 자동 분류
+  let OWN = {};
+  function setOwn(...maps) { OWN = Object.assign({}, ...maps.filter(Boolean).reverse()); }
+
   function build(day, themeMap, opt = {}) {
     themeMap = fixMap(themeMap);
     const snaps = (day.snaps || []).slice().sort((a, b) => a.t.localeCompare(b.t));
@@ -66,7 +70,8 @@
     const stocks = [];
     for (const [code, name, rate, amt, price] of pool.values()) {
       if (ETF.test(name)) continue;
-      const cands = byCode.get(code) || [];
+      const own = OWN[name] || OWN[code];
+      const cands = own ? [own] : byCode.get(code) || [];
       stocks.push({ code, name, rate, amt, price, cands, th: null,
         big: rate < C.HOT && amt >= bm,
         inflow: since(cur, past, code, amt), aft: half ? since(cur, half, code, amt) : null });
@@ -239,5 +244,5 @@
     return out;
   }
 
-  G.Radar = { alerts, build, patterns, judge, series, fixMap, NAMES, C, P, toMin, minToT };
+  G.Radar = { alerts, build, patterns, judge, series, fixMap, setOwn, own: () => OWN, NAMES, C, P, toMin, minToT };
 })(typeof window !== "undefined" ? window : globalThis);

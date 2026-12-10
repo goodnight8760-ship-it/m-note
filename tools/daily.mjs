@@ -3,6 +3,14 @@ import { pushFiles, readJson } from "./lib.mjs";
 import { scoreAll } from "./score.mjs";
 await import("../radar.js");
 const RD = globalThis.Radar;
+// 화면과 같은 자체 테마 분류(사람 표 > 기사 자동 분류)
+{
+  const fs = await import("node:fs"), vm = await import("node:vm"), ctx = { window: {} };
+  vm.runInNewContext(fs.readFileSync(new URL("../data/sectors.js", import.meta.url), "utf8"), ctx);
+  const M = {}; for (const [t, l] of Object.entries(ctx.window.SECTORS)) for (const n of l) if (!M[n]) M[n] = t;
+  const auto = await readJson("theme-data", "auto.json");
+  RD.setOwn(M, auto?.names ? Object.fromEntries(Object.entries(auto.names).map(([n, v]) => [n, v[0]])) : null);
+}
 const ETF = /KODEX|TIGER|KBSTAR|RISE|ACE|SOL |HANARO|KOSEF|ARIRANG|PLUS|ETN|레버리지|인버스|선물|액티브/;
 const lt = await readJson("live-data", "live/latest.json");
 if (!lt) { console.log("live 데이터 없음"); process.exit(0); }

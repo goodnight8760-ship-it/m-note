@@ -1,0 +1,30 @@
+name: 테마 자동 분류
+on:
+  schedule:
+    - cron: "*/10 0-6 * * 1-5"
+  workflow_dispatch:
+    inputs:
+      test:
+        description: "시험할 종목명(띄어쓰기로 구분, 비우면 실제 실행)"
+        type: string
+        default: ""
+permissions:
+  contents: write
+concurrency:
+  group: autotheme
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: |
+          if [ -n "$T" ]; then node tools/autotheme.mjs --test $T; else node tools/autotheme.mjs; fi
+        env:
+          T: ${{ inputs.test }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}

@@ -54,13 +54,22 @@
     if (th) { S.themes = th.themes || {}; S.themesDate = th.date; }
     if (day) { S.day = day; S.alertCache = null; S._st = null; }
   }
+  // 자체 테마 분류: data/sectors.js(사람 표) > theme-data/auto.json(기사 자동 분류) > 키움 테마
+  const MANUAL = {}; for (const [t, l] of Object.entries(window.SECTORS || {})) for (const n of l) if (!MANUAL[n]) MANUAL[n] = t;
+  Radar.setOwn(MANUAL);
+  async function loadAuto() {
+    if (S.autoAt && Date.now() - S.autoAt < 600e3) return;
+    S.autoAt = Date.now();
+    const a = await Data.get("theme-data", "auto.json");
+    if (a?.names) { S.auto = a; Radar.setOwn(MANUAL, Object.fromEntries(Object.entries(a.names).map(([n, v]) => [n, v[0]]))); S.alertCache = null; }
+  }
   async function loadMarket() { const m = await Data.get("market-data", "market.json"); if (m) S.mkt = m; }
   const once = (key, branch, path, empty) => {
     if (S[key] || S[key + "P"]) return;
     S[key + "P"] = Data.get(branch, path).then((v) => { S[key] = v || empty; S[key + "P"] = null; render(true); });
   };
   async function tick() {
-    await Promise.all([loadLive(), loadMarket()]);
+    await Promise.all([loadLive(), loadMarket(), loadAuto()]);
     render(true);
   }
   setInterval(() => { S.tkI++; ticker(); }, 3500);
