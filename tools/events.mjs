@@ -57,7 +57,7 @@ async function ff() {
         const k = KO.find(([re, , cat]) => re.test(e.title) && (cat === "fed" || e.country === "USD"));
         if (k && k[1] === null) continue;
         if (!k && (e.impact !== "High" || e.country === "USD" && /Speaks/.test(e.title))) continue;
-        if (!k && e.country === "USD") continue; // 모르는 미국 지표는 뺌, 다른 나라는 High 만
+        if (!k && (e.country === "USD" || /Speaks/.test(e.title))) continue; // 모르는 미국 지표는 뺌, 다른 나라는 High 만
         const [d, t] = kst(e.date);
         out.push({ date: d, time: /All Day|Tentative/.test(e.time || "") ? "" : t, title: k ? k[1] : CC[e.country] + e.title, cat: k ? k[2] : "us",
           hot: k ? !!k[3] : true, src: "ff", ...(e.forecast ? { fc: e.forecast } : {}), ...(e.previous ? { pv: e.previous } : {}) });
