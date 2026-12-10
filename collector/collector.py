@@ -386,6 +386,90 @@ def run_once(k, gh, dry):
 _last_special = None
 
 
+def minute_rows(k, code, day):
+    """ka10080 주식분봉(1분)으로 오늘 분봉 목록 [(HHMM, 종가, 거래량)] (시간 오름차순)"""
+    out, cont, key = {}, "N", ""
+    for p in range(3):
+        d, cont, key = k.post("/api/dostk/chart", "ka10080", {"stk_cd": code, "tic_scope": "1", "upd_stkpc_tp": "1"}, cont, key)
+        if p == 0 and not os.path.exists(os.path.join(HERE, "out", "debug_ka10080.json")):
+            json.dump(d, open(os.path.join(HERE, "out", "debug_ka10080.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+        rows = first_list(d)
+        older = False
+        for r in rows:
+            tm = re.sub(r"\D", "", str(pick(r, "cntr_tm", "dt", "time")))
+            if len(tm) < 12:
+                continue
+            if tm[:8] != day:
+                older = older or tm[:8] < day
+                continue
+            out[tm[8:12]] = (abs(num(pick(r, "cur_prc", "close_pric"))), abs(num(pick(r, "trde_qty"))))
+        if older or cont != "Y" or not key:
+            break
+    return sorted((t, c, q) for t, (c, q) in out.items())
+
+
+def backfill(k, gh, dry):
+    """수집을 늦게 켠 날: 지금 상위 종목의 1분봉으로 09:00부터 빠진 시간(5분 단위)을 채움.
+    거래대금 = 분봉 종가 × 거래량 누적(근사). 지수·투자자 수급은 채우지 못함."""
+    t = now()
+    day = t.strftime("%Y-%m-%d")
+    data = load_day(day)
+    have = sorted(x["t"] for x in data["snaps"] if not x.get("bf"))
+    first = have[0] if have else t.strftime("%H:%M")
+    if first <= "09:10":
+        log("오늘은 장 시작부터 기록이 있어 채울 것이 없습니다")
+        return
+    last = [x for x in data["snaps"] if x["t"] == have[-1]][0] if have else snapshot(k)
+    stocks = {}
+    for r in last["s"] + last.get("up", []):
+        stocks.setdefault(r[0], r)
+    log(f"빠진 시간 09:00~{first} 를 {len(stocks)}종목 1분봉으로 채웁니다(1~2분 걸림)")
+    ymd = day.replace("-", "")
+    times = [f"{h:02d}:{m:02d}" for h in range(9, 16) for m in range(0, 60, 5) if "09:00" <= f"{h:02d}:{m:02d}" < first]
+    snaps = {tt: [] for tt in times}
+    ok = 0
+    for code, (c, name, rate, amt, price) in stocks.items():
+        if ETF_RE.search(name) or not price:
+            continue
+        try:
+            mins = minute_rows(k, c, ymd)
+        except Exception as e:
+            log(f"{name} 분봉 실패: {e}")
+            continue
+        if not mins:
+            continue
+        ok += 1
+        prev = price / (1 + rate / 100) if rate > -100 else price
+        # 분봉 대금 합을 지금 키움 누적 대금(amt)에 맞춰 보정 (NXT 포함 여부 등 차이 흡수)
+        upto = last["t"].replace(":", "")
+        tot = sum(cc * qq for tm, cc, qq in mins if tm <= upto) / 1e8
+        scale = amt / tot if tot > 0 and 0.5 <= amt / tot <= 2 else 1.0
+        cum, j, cp = 0.0, 0, None
+        for tt in times:
+            hm = tt.replace(":", "")
+            while j < len(mins) and mins[j][0] <= hm:
+                cp = mins[j][1]
+                cum += mins[j][1] * mins[j][2] / 1e8 * scale
+                j += 1
+            if cp:
+                snaps[tt].append([c, name, round((cp / prev - 1) * 100, 2), round(cum, 1), cp])
+    if not ok:
+        log("분봉을 하나도 못 받았습니다. out/debug_ka10080.json 을 Claude에게 알려 주세요")
+        return
+    data["snaps"] = [x for x in data["snaps"] if not x.get("bf")]
+    for tt, rows in snaps.items():
+        if rows:
+            rows.sort(key=lambda r: -r[3])
+            data["snaps"].append({"t": tt, "s": rows, "up": [], "bf": 1})
+    data["snaps"].sort(key=lambda x: x["t"])
+    data["updated"] = t.strftime("%Y-%m-%d %H:%M:%S")
+    json.dump(data, open(os.path.join(HERE, "out", f"{day}.json"), "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
+    log(f"채우기 완료: {ok}종목 · {sum(1 for r in snaps.values() if r)}개 시점")
+    if not dry and gh.ok():
+        gh.put({f"live/{day}.json": json.dumps(data, ensure_ascii=False, separators=(",", ":")),
+                "live/latest.json": json.dumps({"date": day, "updated": data["updated"]})})
+
+
 PROBES = [  # (설명, 경로, api-id, 요청) — 키움 REST 문서 기준 추정값. 결과를 보고 맞춤
     ("코스피 업종현재가", "/api/dostk/sect", "ka20001", {"mrkt_tp": "0", "inds_cd": "001"}),
     ("코스닥 업종현재가", "/api/dostk/sect", "ka20001", {"mrkt_tp": "1", "inds_cd": "101"}),
@@ -433,10 +517,21 @@ def main():
         os.makedirs(os.path.join(HERE, "out"), exist_ok=True)
         probe(k, gh)
         return
+    if "--backfill" in sys.argv:
+        os.makedirs(os.path.join(HERE, "out"), exist_ok=True)
+        backfill(k, gh, dry)
+        return
     if "--once" in sys.argv:
         run_once(k, gh, dry)
         return
     log("수집 시작 (Ctrl+C 로 멈춤)")
+    t0 = now()
+    if t0.weekday() < 5 and "09:10" <= t0.strftime("%H:%M") <= "18:00":   # 늦게 켰으면 오전 기록부터 채움
+        try:
+            os.makedirs(os.path.join(HERE, "out"), exist_ok=True)
+            backfill(k, gh, dry)
+        except Exception as e:
+            log(f"채우기 실패(수집은 계속): {e}")
     last = None
     while True:
         t = now()
