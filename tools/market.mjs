@@ -20,9 +20,10 @@ const LIST = [["코스피", "^KS11"], ["코스닥", "^KQ11"], ["나스닥선물"
 const items = [];
 for (const [name, sym] of LIST) {
   try {
-    const res = await chart(sym, "1d", "5m"), m = res.meta;
+    const res = await chart(sym, "2d", "5m"), m = res.meta;
     const prev = m.chartPreviousClose ?? m.previousClose, price = m.regularMarketPrice;
-    const pts = closes(res).map(([t, v]) => [Math.round(t / 60), +v.toFixed(4)]);
+    const lastT = res.timestamp?.[res.timestamp.length - 1] || 0;
+    const pts = closes(res).filter(([t]) => t >= lastT - 18 * 3600).map(([t, v]) => [Math.round(t / 60), +v.toFixed(4)]);
     items.push({ name, sym, price, prev, chg: prev ? (price / prev - 1) * 100 : 0, pts: pts.filter((_, i) => i % 2 === 0 || i === pts.length - 1) });
   } catch (e) { console.log("실패", sym, e.message); }
 }
@@ -54,7 +55,8 @@ try {
 } catch (e) { console.log("공포탐욕 실패", e.message); }
 await yq("VIX 변동성", "^VIX");
 try {
-  const t = await (await fetch("https://fred.stlouisfed.org/graph/fredgraph.csv?id=BAMLH0A0HYM2", { headers: UA })).text();
+  let t = "";
+  for (let i = 0; i < 3 && !t; i++) { try { t = await (await fetch("https://fred.stlouisfed.org/graph/fredgraph.csv?id=BAMLH0A0HYM2", { headers: UA, signal: AbortSignal.timeout(20000) })).text(); } catch { await sleep(2000); } }
   const rows = t.trim().split("\n").slice(1).map((l) => l.split(",")).filter((x) => x[1] && x[1] !== ".");
   const [d, v] = rows[rows.length - 1], p = rows[rows.length - 2]?.[1];
   macro.push({ name: "하이일드 스프레드", value: +v, diff: p ? Math.round((+v - +p) * 100) : null, date: d.slice(5).replace("-", "."), unit: "%" });

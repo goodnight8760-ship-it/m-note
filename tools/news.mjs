@@ -99,7 +99,7 @@ const res = [], shown = [], used = [];
 for (const [theme, qs] of THEMES) {
   const arts = await gather(qs.split("|"));
   const items = cluster(arts).filter((x) => !used.some((u) => sim(u, x.c[0].g) >= 0.42))  // 다른 테마에 이미 낸 소식은 빼기
-    .sort((a, b) => b.n - a.n || b.last - a.last).slice(0, 3)
+    .sort((a, b) => b.n - a.n || b.last - a.last).slice(0, 12)
     .map(({ c, n }) => { used.push(c[0].g); shown.push(c[0].title); return { title: c[0].title, url: c[0].url, press: c[0].press, n, date: fmt(c[0].t), labels: labels(c[0].title, n) }; });
   const h = (hist[theme] = hist[theme] || {});
   h[today] = arts.length;
