@@ -395,22 +395,50 @@
     for (const d of histDays().filter((x) => x < ds).reverse()) { if ((S.hist.days[d].themes || []).some((t) => t[0] === name)) n++; else break; }
     return n;
   }
-  // 테마 간 자금 이동: 30분 구간별 테마 순유입 히트맵 + 이동 신호
+  // 테마 간 자금 이동: ① 최근 30분 들어오는/빠지는 테마 막대 ② 테마별 누적 순유입 선 ③ 이동 신호 ④ (접힘) 30분 표
   function rotationView(t) {
-    const R = Radar.rotation(S.day, S.themes, { t });
-    if (!R || !R.themes.length) return "";
+    const R = Radar.rotation(S.day, S.themes, { t }), F = Radar.rotation(S.day, S.themes, { t, step: 10 });
+    if (!R || !R.themes.length || !F) return "";
+    const fmt = (v) => (v > 0 ? "+" : "") + Math.round(v).toLocaleString() + "억";
+    // ① 최근 30분(10분 구간 3개)
+    const rec = F.themes.map((g) => ({ name: g.name, v: g.net.slice(-3).reduce((a, b) => a + b, 0) }));
+    const ins = rec.filter((x) => x.v >= 30).sort((a, b) => b.v - a.v).slice(0, 5), outs = rec.filter((x) => x.v <= -30).sort((a, b) => a.v - b.v).slice(0, 5);
+    const bm = Math.max(1, ...ins.map((x) => x.v), ...outs.map((x) => -x.v));
+    const bars = (L, up) => L.map((x) => `<div class="rb2"><span class="n">${esc(x.name)}</span><span class="b"><i style="width:${Math.max(4, Math.abs(x.v) / bm * 100)}%;background:var(${up ? "--up" : "--dn"})"></i></span><b class="${up ? "up" : "dn"} num">${fmt(x.v)}</b></div>`).join("") || '<div class="mu" style="padding:8px 0">뚜렷한 곳 없음</div>';
+    // ② 테마별 누적 순유입 작은 그래프(테마마다 자기 크기에 맞춤). 0선 위는 빨강, 아래는 파랑
+    const TL = F.themes.slice(0, 8);
+    const mini = (g) => {
+      let c = 0; const cv = g.net.map((v) => (c += v));
+      const W = 300, H = 44, lo = Math.min(0, ...cv), hi = Math.max(0, ...cv), sp = hi - lo || 1;
+      const X = (k) => (k + 1) / 39 * W, Y = (v) => 2 + (hi - v) / sp * (H - 4), z = Y(0);
+      const pts = cv.map((v, k) => X(k).toFixed(1) + "," + Y(v).toFixed(1)).join(" ");
+      const area = `M${X(0)},${z} L${pts.replace(/ /g, " L")} L${X(cv.length - 1)},${z} Z`;
+      const id = "rc" + Math.abs([...g.name].reduce((a, ch) => a * 31 + ch.charCodeAt(0) | 0, 7));
+      const grid = [60, 120, 180, 240, 300, 360].map((m) => `<line x1="${m / 10 / 39 * W}" x2="${m / 10 / 39 * W}" y1="0" y2="${H}" class="gl"/>`).join("");
+      return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" class="rmini"><defs><clipPath id="${id}u"><rect x="0" y="0" width="${W}" height="${z}"/></clipPath><clipPath id="${id}d"><rect x="0" y="${z}" width="${W}" height="${H - z}"/></clipPath></defs>${grid}
+        <path d="${area}" fill="var(--up)" opacity=".18" clip-path="url(#${id}u)"/><path d="${area}" fill="var(--dn)" opacity=".18" clip-path="url(#${id}d)"/>
+        <line x1="0" x2="${W}" y1="${z}" y2="${z}" stroke="var(--mu)" stroke-dasharray="2 3" vector-effect="non-scaling-stroke"/>
+        <polyline points="${pts}" fill="none" stroke="${cv[cv.length - 1] >= 0 ? "var(--up)" : "var(--dn)"}" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`;
+    };
+    const svg = `<div class="rrow rh"><span></span><span class="tx">${[9, 10, 11, 12, 13, 14, 15].map((h) => `<em style="position:absolute;left:${((h - 9) * 60 / 390 * 100).toFixed(1)}%;${h > 9 ? "transform:translateX(-50%);" : ""}font-style:normal;font-size:11px;color:var(--mu);white-space:nowrap">${h}시</em>`).join("")}</span><span class="r">누적</span></div>` +
+      TL.map((g) => { const tot = g.net.reduce((a, b) => a + b, 0); return `<div class="rrow"><b>${esc(g.name)}</b>${mini(g)}<span class="r num ${tot >= 0 ? "up" : "dn"}">${fmt(tot)}</span></div>`; }).join("");
+    // ③ 이동 신호
+    const mv = R.moves.slice().reverse().map((m) => `<div class="mvc"><span class="tm num">${Radar.minToT(m.b)}</span><b class="dn">${esc(m.from.name)}</b><span class="ar">➜</span><b class="up">${esc(m.to.name)}</b></div>`).join("");
+    // ④ 30분 표
     const TH = R.themes.slice(0, 10), mx = Math.max(1, ...TH.flatMap((g) => g.net.map(Math.abs)));
     const cell = (v) => { const a = Math.min(1, Math.abs(v) / mx) * 0.85 + (Math.abs(v) >= 50 ? 0.08 : 0);
       return `<td class="num" style="background:${v > 0 ? `rgba(224,40,58,${a.toFixed(2)})` : `rgba(42,109,224,${a.toFixed(2)})`};color:${a > 0.5 ? "#fff" : "var(--tx)"}">${Math.abs(v) >= 50 ? (v > 0 ? "+" : "") + Math.round(v).toLocaleString() : ""}</td>`; };
-    const hd = R.bins.map((m) => `<th>${Radar.minToT(m)}</th>`).join("");
-    const rows = TH.map((g) => `<tr><th class="nm">${esc(g.name)}<small>${g.n}</small></th>${g.net.map(cell).join("")}<td class="num tot ${g.sum > 0 ? "up" : "dn"}">${g.sum > 0 ? "+" : ""}${Math.round(g.sum).toLocaleString()}</td></tr>`).join("");
-    const mv = R.moves.slice().reverse().map((m) => `<div class="row mvr"><span class="mu num">${Radar.minToT(m.b)}~${Radar.minToT(m.e)}</span>
-      <span><b class="dn">${esc(m.from.name)}</b> <span class="mu">${Math.round(m.from.was).toLocaleString()} → ${Math.round(m.from.now).toLocaleString()}</span></span><span class="ar">→</span>
-      <span><b class="up">${esc(m.to.name)}</b> <span class="mu">${Math.round(m.to.was).toLocaleString()} → ${Math.round(m.to.now).toLocaleString()}</span></span></div>`).join("");
-    return `<div class="sh" style="margin-top:26px"><h2>테마 간 자금 이동</h2><span class="r sub">30분 구간별 순유입 추정 · 단위 억</span></div>
-      <div class="card"><div class="hmw"><table class="hm"><tr><th></th>${hd}<th>합계</th></tr>${rows}</table></div>
-      <div class="sub" style="margin-top:6px">빨강 = 오르며 거래된 돈(유입), 파랑 = 내리며 거래된 돈(이탈). 거래대금 상위 종목을 테마별로 묶은 추정치이며 실제 계좌 간 이동은 아닙니다.</div>
-      ${mv ? `<h3 style="margin-top:14px">자금 이동 신호 <span class="sub">앞 구간보다 순유입이 300억 넘게 줄어든 테마 → 늘어난 테마</span></h3>${mv}` : ""}</div>`;
+    const tbl = `<table class="hm"><tr><th></th>${R.bins.map((m) => `<th>${Radar.minToT(m)}</th>`).join("")}<th>합계</th></tr>${TH.map((g) => `<tr><th class="nm">${esc(g.name)}</th>${g.net.map(cell).join("")}<td class="num tot ${g.sum > 0 ? "up" : "dn"}">${g.sum > 0 ? "+" : ""}${Math.round(g.sum).toLocaleString()}</td></tr>`).join("")}</table>`;
+    return `<div class="sh" style="margin-top:26px"><h2>테마 간 자금 이동</h2><span class="r sub">${esc(t)} 기준 · 순유입 추정</span></div>
+      <div class="card">
+        <h3>최근 30분, 돈이 어디로?</h3>
+        <div class="g2 rio"><div><div class="sub up" style="font-weight:700;margin-bottom:4px">▲ 들어오는 테마</div>${bars(ins, true)}</div><div><div class="sub dn" style="font-weight:700;margin-bottom:4px">▼ 빠지는 테마</div>${bars(outs, false)}</div></div>
+        ${mv ? `<h3 style="margin-top:16px">오늘의 자금 이동</h3><div class="mvl">${mv}</div>` : ""}
+        <h3 style="margin-top:16px">테마별 하루 흐름 <span class="sub">선이 오르는 구간 = 돈이 들어온 시간, 내리는 구간 = 빠진 시간 (테마마다 크기 따로 맞춤)</span></h3>
+        <div class="rrows">${svg}</div>
+        <details style="margin-top:10px"><summary class="sub">30분 구간별 숫자표 보기</summary><div class="hmw" style="margin-top:8px">${tbl}</div></details>
+        <div class="sub" style="margin-top:8px">오르며 거래된 대금은 유입, 내리며 거래된 대금은 이탈로 센 추정치입니다. 실제로 A테마를 판 돈이 B테마로 갔는지는 알 수 없습니다.</div>
+      </div>`;
   }
   function radar() {
     once("news", "news-data", "news.json", { themes: [] });
