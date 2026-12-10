@@ -517,15 +517,23 @@
     return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${marks}<line x1="0" x2="${W}" y1="${Y(0)}" y2="${Y(0)}" class="zl" vector-effect="non-scaling-stroke"/>
       <polyline fill="none" stroke="var(--br)" stroke-width="1.8" vector-effect="non-scaling-stroke" points="${cv.map((p) => X(p.m).toFixed(1) + "," + Y(p.c).toFixed(1)).join(" ")}"/></svg>`;
   }
+  // 외국인·기관 장중 매매(키움 ka10063). fi[코드] = [외매수, 외매도, 외순, 기매수, 기매도, 기순, 외순금액억, 기순금액억]
+  const qf = (n) => { const a = Math.abs(n); return (a >= 1e4 ? (a / 1e4).toFixed(a >= 1e5 ? 0 : 1) + "만" : a.toLocaleString()) + "주"; };
+  function fiLine(code, full) {
+    const v = S.day?.fi?.[code];
+    if (!v) return "";
+    const one = (lb, b, sl, n, amt) => `<div class="fi"><em>${lb}</em><b class="${n > 0 ? "up" : n < 0 ? "dn" : "mu"}">${n > 0 ? "+" : n < 0 ? "−" : ""}${qf(n)}</b>${amt ? `<span class="mu">${amt > 0 ? "+" : ""}${amt.toLocaleString()}억</span>` : ""}<span class="mu sm">매수 ${qf(b)} · 매도 ${qf(sl)}</span></div>`;
+    return `<div class="fil">${one("외인", v[0], v[1], v[2], v[6])}${one("기관", v[3], v[4], v[5], v[7])}</div>`;
+  }
   function pattern() {
     if (!snaps().length) return noData();
     const sn = snaps(), i = S.follow ? sn.length - 1 : Math.min(S.tIdx ?? sn.length - 1, sn.length - 1), t = sn[i].t, P = Radar.patterns(sn, t);
     return `<div class="sh rdh"><div><small>MONEY FLOW PATTERN</small><h2>${fmtD(S.day.date)} 수급 패턴</h2></div></div>
       <div class="tl"><input type="range" id="tr" min="0" max="${sn.length - 1}" value="${i}" aria-label="시각"><span class="t" id="tl">${esc(t)}</span>${S.follow ? '<span class="pill hot">실시간</span>' : '<span class="pill">다시보기</span>'}</div>
       ${sn[0].t > "09:10" ? `<div class="card" style="background:var(--hl);margin-bottom:10px">오늘 수집이 <b>${esc(sn[0].t)}</b>부터라 오전 기록이 없습니다. 수급 패턴은 장 시작(09:00)부터 쌓인 기록으로 판정하므로 오늘은 나오지 않을 수 있습니다. 내일은 장 시작 전에 수집기를 켜 두세요.</div>` : ""}
-      <p class="desc">선 = 누적 순유입 추정(억). 세로선 = 10:30 · 13:00 · 14:50. 2·3번은 15:00 이후, 4번은 오후 기록이 10개 이상 쌓여야 판정합니다.</p>
+      <p class="desc">${S.day.fi ? `외인·기관 = 키움 장중 집계(${esc(S.day.fiT || "")} 기준, 기관은 잠정치). ` : ""}선 = 누적 순유입 추정(억). 세로선 = 10:30 · 13:00 · 14:50. 2·3번은 15:00 이후, 4번은 오후 기록이 10개 이상 쌓여야 판정합니다.</p>
       <div class="grid">${[1, 2, 3, 4].map((k) => `<div class="card"><h3>${k}. ${Radar.NAMES[k]} <span class="pill ok">${P[k].length}</span></h3><div class="sub">${DESC[k]}</div>
-        ${P[k].slice(0, 12).map((x) => `<div class="pt"><span>${nlink(x.code, x.name)} ${pct(x.rate)}</span><span class="mu num">${won(x.amt)}</span>${curve(x.curve)}</div>`).join("") || '<div class="mu" style="padding:10px 0">해당 없음</div>'}</div>`).join("")}</div>
+        ${P[k].slice(0, 12).map((x) => `<div class="pt"><span>${nlink(x.code, x.name)} ${pct(x.rate)}</span><span class="mu num">${won(x.amt)}</span>${fiLine(x.code)}${curve(x.curve)}</div>`).join("") || '<div class="mu" style="padding:10px 0">해당 없음</div>'}</div>`).join("")}</div>
       ${scoreCard()}`;
   }
   const ret = (a, b) => a && b ? (b / a - 1) * 100 : null;
@@ -689,7 +697,7 @@
     return `<div class="sh rdh"><div><small>WATCHLIST</small><h2>관심종목</h2></div><span class="pill">${L.length}종목 · 이 기기에만 저장</span></div>
       <div class="card"><input type="search" id="wq" placeholder="종목명 또는 코드로 추가" autocomplete="off"><div class="chips" id="wres" style="margin:8px 0 0"></div></div>
       ${L.length ? `<div class="grid" style="margin-top:14px">${L.map(([c, w]) => { const r = now.get(c), h = hits(c); return `<div class="card"><h3>${nlink(c, w.n)} ${r ? pct(r[2]) : ""}<span class="mu" style="margin-left:auto;font-size:12px">${r ? "대금 " + won(r[3]) : "오늘 상위권 밖"}</span></h3>
-        ${r ? rangeBar(c, r[2]) : ""}${h.length ? `<div style="margin-top:6px">${h.map((k) => `<span class="pill ok">패턴 ${k} ${Radar.NAMES[k]}</span>`).join(" ")}</div>` : ""}
+        ${r ? rangeBar(c, r[2]) : ""}${fiLine(c) ? `<div style="margin-top:8px">${fiLine(c)}</div>` : ""}${h.length ? `<div style="margin-top:6px">${h.map((k) => `<span class="pill ok">패턴 ${k} ${Radar.NAMES[k]}</span>`).join(" ")}</div>` : ""}
         <div class="sub" style="margin-top:6px">${esc(w.at || "")} 추가${SM[c] ? " · " + esc(SM[c].split("\n")[0].slice(0, 60)) : ""}</div></div>`; }).join("")}</div>`
         : '<div class="empty">어느 화면에서든 종목 이름을 누르고 <b>☆ 관심</b>을 누르면 여기에 모입니다.</div>'}
       <div class="chips" style="margin-top:14px"><button class="chip" id="wexp">백업 파일로 내보내기</button><label class="chip">백업 가져오기<input type="file" id="wimp" accept=".json" hidden></label></div>

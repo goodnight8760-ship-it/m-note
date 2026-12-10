@@ -34,7 +34,7 @@ const hist = (await readJson("history-data", "history.json")) || { days: {} };
 hist.days[lt.date] = {
   t: R.t,
   themes: R.themes.slice(0, 6).map((g) => [g.name, Math.round(g.sum), g.stocks.slice(0, 6).map((s) => [s.code, s.name, s.rate, Math.round(s.amt)])]),
-  patterns: Object.fromEntries(Object.entries(R.patterns).map(([k, v]) => [k, v.slice(0, 15).map((x) => [x.code, x.name, x.rate, Math.round(x.amt)])])),
+  patterns: Object.fromEntries(Object.entries(R.patterns).map(([k, v]) => [k, v.slice(0, 15).map((x) => [x.code, x.name, x.rate, Math.round(x.amt), ...(day.fi?.[x.code] ? [day.fi[x.code][2], day.fi[x.code][5]] : [])])])),
   pmIn: R.pmIn.slice(0, 10).map((s) => [s.code, s.name, s.rate, Math.round(s.aft)]),
   feats: feats.slice(0, 30),
   highs: (day.highs || []).slice(0, 40).map((h) => [h[0], h[1], h[2], amtOf.has(h[0]) ? Math.round(amtOf.get(h[0])) : null]),
