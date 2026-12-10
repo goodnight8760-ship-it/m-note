@@ -132,7 +132,7 @@
    */
   const P = {
     min_amt: 100,                 // 억
-    p1_early: 0.15, p1_keep: 0.7,
+    p1_early: 0.15, p1_keep: 0.7, p1_vwap_tol: 0.005, // 하루 평균가보다 0.5%까지 낮아도 인정(호가 한두 칸 흔들림에 들락날락 방지)
     p2_early: 0.10, p2_drop: 0.30, p2_late: 0.05, p2_rebound: 0.02,
     p3_morning_max: 0.05, p3_pm: 0.10, p3_pm_rise: 0.02, p3_late: -0.05, p3_dump: 0.02,
     p4_morning_move: 0.03, p4_rise: 0.02, p4_r2: 0.6, p4_pm: 0.05, p4_near_high: 0.01, p4_min_pts: 10,
@@ -178,7 +178,7 @@
     const vwapish = p.reduce((s, x) => s + x.price, 0) / p.length;
     const M = { flowEarly: fl(OPEN, E), flowMorning: fl(OPEN, PM), flowPm: fl(PM, LATE), flowLate: fl(LATE, 9999), flowPmAll: fl(PM, 9999), cum, earlyPeak };
     const hit = [];
-    if (now >= E && earlyPeak > 0 && M.flowEarly >= P.p1_early && cum >= earlyPeak * P.p1_keep && (!afterEarly.length || Math.min(...afterEarly) >= earlyPeak * P.p1_keep) && close >= vwapish && before(E) && close >= before(E) * 0.99) hit.push(1);
+    if (now >= E && earlyPeak > 0 && M.flowEarly >= P.p1_early && cum >= earlyPeak * P.p1_keep && (!afterEarly.length || Math.min(...afterEarly) >= earlyPeak * P.p1_keep) && close >= vwapish * (1 - P.p1_vwap_tol) && before(E) && close >= before(E) * 0.99) hit.push(1);
     if (now >= LATE + 10 && earlyPeak > 0 && mid.length) {
       const lo = Math.min(...mid.map((x) => x.price));
       const dropped = afterEarly.length && Math.min(...afterEarly) <= earlyPeak * (1 - P.p2_drop);
