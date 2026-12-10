@@ -1,5 +1,12 @@
-/* 증시 일정 — 직접 추가. cat: us(美 지표) fed(통화정책) kr(국내) earn(실적) conf(컨퍼런스) issue(이슈) ipo(공모) index(지수)
- * hot: true → 핵심 일정, time: "22:30", until: "2026-12-12"(여러 날) */
+/* 증시 일정 — 직접 추가하는 곳. 경제지표·FOMC·미국 실적은 매일 자동으로 들어오고(event-data),
+ * 옵션만기일은 화면에서 계산함. 여기엔 국내 실적발표·컨퍼런스·공모주 등 직접 챙길 일정을 넣으세요.
+ * cat: us(美 지표) fed(통화정책) kr(국내) earn(실적) conf(컨퍼런스) issue(이슈) ipo(공모) index(지수)
+ * hot: true → 핵심 일정, time: "22:30", until: "2026-12-12"(여러 날)
+ * 예) { date: "2026-12-15", title: "삼성전자 잠정실적", cat: "earn", hot: true }, */
 window.EVENTS = [
-  { date: "2026-12-09", title: "예시) 일정을 data/events.js 에 넣으세요", cat: "issue", hot: true },
+  // 2026 FOMC 금리 결정(한국시간 다음날 04:00) — 연준 공식 일정
+  ...["2026-01-29", "2026-03-19", "2026-04-30", "2026-06-18", "2026-07-30", "2026-09-17", "2026-10-29", "2026-12-10"].map((date) => ({ date, time: "04:00", title: "FOMC 금리 결정", cat: "fed", hot: true })),
+  { date: "2027-01-14", title: "한국은행 금통위 금리 결정", cat: "kr", hot: true },
+  { date: "2027-01-13", time: "22:30", title: "미국 CPI(소비자물가)", cat: "us", hot: true },
+  { date: "2027-02-11", time: "22:30", title: "미국 CPI(소비자물가)", cat: "us", hot: true },
 ];

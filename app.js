@@ -214,6 +214,29 @@
     return S.hist?.days?.[ds] || null;
   }
 
+  // ══ 일정: 직접 넣은 것(data/events.js) + 자동 수집(event-data) + 옵션만기일 계산 ══
+  function expiries(y) {
+    const out = [];
+    for (let m = 0; m < 12; m++) {
+      const q = m % 3 === 2, ym = `${y}-${String(m + 1).padStart(2, "0")}`;
+      const nth = (wd, n) => { const d = new Date(Date.UTC(y, m, 1)); const off = (wd - d.getUTCDay() + 7) % 7; return `${ym}-${String(1 + off + (n - 1) * 7).padStart(2, "0")}`; };
+      out.push({ date: nth(4, 2), time: "15:20", title: q ? "선물·옵션 동시만기(네 마녀의 날)" : "코스피200 옵션만기", cat: "index", hot: q });
+      out.push({ date: nth(5, 3), title: q ? "미국 쿼드러플 위칭(선물·옵션 동시만기)" : "미국 옵션만기", cat: "index", hot: q });
+    }
+    return out;
+  }
+  let _evKey = "", _ev = [];
+  function allEvents() {
+    const auto = S.evAuto?.items || [], k = auto.length + "|" + (window.EVENTS || []).length;
+    if (k === _evKey) return _ev;
+    const y = +today().slice(0, 4), seen = new Set();
+    _ev = [...(window.EVENTS || []), ...auto, ...expiries(y - 1), ...expiries(y), ...expiries(y + 1)]
+      .filter((e) => { const id = e.date + "|" + e.title; return !seen.has(id) && seen.add(id); })
+      .sort((a, b) => (a.date + (a.time || "")).localeCompare(b.date + (b.time || "")));
+    _evKey = k;
+    return _ev;
+  }
+
   // ══ 1분시황 ══
   function compress() {
     // 12시 이전 거래대금 1,500억↑ + 장중 고가 +15%↑
@@ -247,7 +270,7 @@
     const pn = [1, 2, 3, 4].filter((k) => (P[k] || []).length);
     if (pn.length) cards.push(`<div class="bc c4"><span class="k">수급 패턴</span><h4>${Radar.NAMES[pn[0]]} ${P[pn[0]].length}종목</h4>
       ${pn.map((k) => `<div class="l"><span>${k}. ${Radar.NAMES[k]}</span><span>${(P[k] || []).slice(0, 2).map((x) => esc(Array.isArray(x) ? x[1] : x)).join(", ")}</span></div>`).join("")}<span class="ft">거래대금 증가분 × 가격 방향 추정</span></div>`);
-    const ev = (window.EVENTS || []).filter((e) => e.date === today() || (e.until && e.date <= today() && today() <= e.until));
+    const ev = allEvents().filter((e) => e.date === today() || (e.until && e.date <= today() && today() <= e.until));
     if (ev.length) cards.push(`<div class="bc c5"><span class="k">${fmtD(today())} 일정</span><h4>${esc(ev[0].title)}</h4>${ev.slice(1, 6).map((e) => `<div class="l"><span>${esc(e.title)}</span><span>${esc(e.time || "")}</span></div>`).join("")}<span class="ft">일정이슈 탭에서 전체 보기</span></div>`);
     return cards.length ? `<div class="cards">${cards.join("")}</div>` : '<div class="card mu">장이 열리거나 장 마감 기록이 쌓이면 자동으로 만들어집니다.</div>';
   }
@@ -292,11 +315,12 @@
     once("hist", "history-data", "history.json", { days: {} });
     once("news", "news-data", "news.json", { themes: [] });
     once("dart", "dart-data", "dart.json", { items: [] });
+    once("evAuto", "event-data", "events.json", { items: [] });
     const live = isLive(), [pd, P] = prevDay(live ? S.day.date : today() + "z");
     const E = live ? liveEntry() : P, ds = live ? S.day.date : pd;
     const N = S.news, mats = (N?.themes || []).flatMap((t) => t.items).filter((x) => (x.labels || []).length).sort((a, b) => b.labels.length - a.labels.length || (b.n || 1) - (a.n || 1)).slice(0, 5);
     const [yd, Y] = live ? prevDay(S.day.date) : [pd, P];
-    const ev = (window.EVENTS || []).filter((e) => e.date === today() || (e.until && e.date <= today() && today() <= e.until));
+    const ev = allEvents().filter((e) => e.date === today() || (e.until && e.date <= today() && today() <= e.until));
     const us = S.mkt?.us, mac = S.mkt?.macro || [];
     const D = (S.dart?.items || []).filter((x) => x.date === today() && x.kind === "수주");
     let h = live ? compress() : "";
@@ -502,13 +526,14 @@
   const tbl = (rows) => rows.map((x) => `<div class="row">${nlink(x[0], x[1])}${newsIcon(x[1])}<span class="r">${pct(x[2])}<span class="mu num">${won(x[3])}</span></span></div>`).join("");
   function events() {
     once("hist", "history-data", "history.json", { days: {} });
+    once("evAuto", "event-data", "events.json", { items: [] });
     if (!S.hist) return loading;
-    const N = window.NOTES || {}, EV = window.EVENTS || [], on = (e, ds) => e.date === ds || (e.until && e.date <= ds && ds <= e.until);
+    const N = window.NOTES || {}, EV = allEvents(), on = (e, ds) => e.date === ds || (e.until && e.date <= ds && ds <= e.until);
     if (!S.selUser) { const pick = today(); if (pick !== S.sel) { S.sel = pick; S.ym = pick.slice(0, 7); } }
-    const cell = (ds) => { const d = dayEntry(ds); return (d?.themes || []).slice(0, 2).map((t, i) => `<i class="th${i}">${esc(t[0])}</i>`).join("") + EV.filter((e) => on(e, ds)).slice(0, 2).map((e) => `<i class="ev${e.hot ? " hot" : ""}">${esc(e.title)}</i>`).join("") + (N[ds] || DM[ds] ? `<i class="mu">✎ 메모</i>` : ""); };
+    const cell = (ds) => { const d = dayEntry(ds); return (d?.themes || []).slice(0, 2).map((t, i) => `<i class="th${i}">${esc(t[0])}</i>`).join("") + ((L) => L.slice(0, 3).map((e) => `<i class="ev${e.hot ? " hot" : ""}">${esc(e.title)}</i>`).join("") + (L.length > 3 ? `<i class="mu">+${L.length - 3}</i>` : ""))(EV.filter((e) => on(e, ds)).sort((a, b) => (b.hot ? 1 : 0) - (a.hot ? 1 : 0))) + (N[ds] || DM[ds] ? `<i class="mu">✎ 메모</i>` : ""); };
     const d = dayEntry(S.sel), n = N[S.sel], ev = EV.filter((e) => on(e, S.sel));
     let det = `<div class="sh"><h2>${fmtD(S.sel)}</h2>${d?.live ? `<span class="pill hot">장중 ${esc(d.t)} 기준</span>` : d ? `<span class="pill">장 마감 기록</span>` : ""}</div>`;
-    det += `<div class="card"><h3>일정</h3>${ev.map((e) => `<div class="row">${e.hot ? '<span class="pill hot">핵심</span>' : ""}<b>${esc(e.title)}</b><span class="r mu">${esc(e.time || "")}</span></div>`).join("") || '<span class="mu">등록된 일정 없음 · data/events.js 에 추가</span>'}</div>`;
+    det += `<div class="card"><h3>일정</h3>${ev.map((e) => `<div class="row">${e.hot ? '<span class="pill hot">핵심</span>' : ""}<b>${esc(e.title)}</b>${e.fc || e.pv ? `<span class="sub">예상 ${esc(e.fc || "-")} · 이전 ${esc(e.pv || "-")}</span>` : ""}<span class="r mu">${esc(e.time || "")}</span></div>`).join("") || '<span class="mu">등록된 일정 없음 · data/events.js 에 추가</span>'}</div>`;
     det += `<details class="card" style="margin-top:12px"${DM[S.sel] ? " open" : ""}><summary>내 메모 <span class="mu" style="font-weight:400">(이 기기에만 저장)</span></summary><textarea id="dmemo" style="margin-top:8px" placeholder="이 날 시장 한 줄 정리, 매매 기록…">${esc(DM[S.sel] || "")}</textarea></details>`;
     if (n?.comment) det += `<div class="card" style="margin-top:12px"><b>한마디</b> ${esc(n.comment)}</div>`;
     if (d) {
