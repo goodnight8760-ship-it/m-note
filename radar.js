@@ -77,7 +77,8 @@
         inflow: since(cur, past, code, amt), aft: half ? since(cur, half, code, amt) : null });
     }
     // 테마 배정: 같은 테마 후보끼리 모인 돈(자기 몫 제외)이 가장 큰 테마로, 몇 번 되풀이해 굳힘
-    const live = stocks.filter((x) => !x.big);
+    // 2% 넘게 오른 대형주도 자기 테마에 넣음(하이닉스가 반도체 대금에 빠지지 않게). '대형주' 칸에도 그대로 보임
+    const live = stocks;
     const size = (n) => (themeMap[n] || []).length || 999;
     for (const x of live) x.th = x.cands.slice().sort((a, b) => size(a) - size(b))[0] || null;
     for (let it = 0; it < 4; it++) {
