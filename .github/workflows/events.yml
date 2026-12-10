@@ -1,0 +1,31 @@
+name: 증시 일정
+on:
+  schedule:
+    - cron: "17 21 * * *"
+    - cron: "17 8 * * *"
+  workflow_dispatch:
+    inputs:
+      test:
+        description: "받은 일정만 출력(올리지 않음)"
+        type: boolean
+        default: false
+permissions:
+  contents: write
+concurrency:
+  group: events
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: |
+          if [ "$T" = "true" ]; then node tools/events.mjs --test; else node tools/events.mjs; fi
+        env:
+          T: ${{ inputs.test }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
