@@ -469,6 +469,36 @@ def tg_update(gh, dry):
             gh.branch = old_b
 
 
+# GitHub 예약 실행(cron)은 몇십 분~몇 시간씩 밀려서, PC가 켜져 있는 동안은 수집기가 직접 '지금 실행' 요청을 보냄.
+# (워크플로 파일, 간격 초, 시작 시각, 끝 시각) — 평일만. 토큰에 Actions 쓰기 권한이 있어야 함
+DISPATCH = [
+    ("market.yml", 300, "07:55", "17:00"),     # 시장 지표(미장·환율·공포탐욕)
+    ("autotheme.yml", 600, "09:05", "16:00"),  # 급등주 테마 자동 분류
+    ("dart.yml", 900, "07:00", "20:00"),       # 공시
+    ("news.yml", 1200, "07:00", "20:00"),      # 당일뉴스
+]
+_disp_last = {}
+_disp_off = [False]
+
+
+def dispatch_due(gh):
+    if _disp_off[0] or not gh.ok():
+        return
+    hm = now().strftime("%H:%M")
+    for wf, every, a, b in DISPATCH:
+        if not (a <= hm <= b) or time.time() - _disp_last.get(wf, 0) < every:
+            continue
+        _disp_last[wf] = time.time()
+        r = requests.post(f"{GH}/repos/{gh.repo}/actions/workflows/{wf}/dispatches", headers=gh.h, json={"ref": "main"}, timeout=20)
+        if r.status_code in (403, 404):
+            _disp_off[0] = True
+            log("GitHub 작업 실행 요청이 거절됐습니다(토큰에 Actions 권한 없음). 시장지표·뉴스는 GitHub 예약 실행으로만 갱신됩니다."
+                " → github.com 설정 > Developer settings > Fine-grained tokens > 이 토큰 > Repository permissions 에서 Actions 를 Read and write 로 바꾸면 됩니다(토큰 값은 그대로).")
+            return
+        if r.status_code >= 300:
+            log(f"{wf} 실행 요청 실패 {r.status_code}")
+
+
 def run_once(k, gh, dry):
     th = themes_today(lambda: themes(k))
     snap = snapshot(k)
@@ -653,6 +683,11 @@ def main():
     while True:
         t = now()
         hm = t.strftime("%H:%M")
+        if t.weekday() < 5 and not dry:
+            try:
+                dispatch_due(gh)
+            except Exception as e:
+                log(f"작업 실행 요청 오류(다음에 다시): {e}")
         if t.weekday() < 5 and START <= hm <= END and time.time() - _tg_last[0] >= TG_EVERY:
             _tg_last[0] = time.time()
             try:

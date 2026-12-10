@@ -1,5 +1,5 @@
 # 이 파일을 keys.txt 로 복사한 뒤 값을 채우세요. keys.txt 는 절대 GitHub에 올리지 마세요(.gitignore 에 들어 있음).
-# GitHub: 사이트 저장소 이름과, 그 저장소 하나에만 Contents 쓰기 권한을 준 fine-grained 토큰
+# GitHub: 사이트 저장소 이름과, 그 저장소 하나에만 권한을 준 fine-grained 토큰 (Contents: Read and write, Actions: Read and write)
 GITHUB_REPO=아이디/저장소이름
 GITHUB_TOKEN=
 DATA_BRANCH=live-data
