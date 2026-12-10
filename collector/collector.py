@@ -375,8 +375,8 @@ def investors(k, codes):
     """ka10063 장중 투자자별 매매 → {코드: [외인매수, 외인매도, 외인순매수, 기관매수, 기관매도, 기관순매수, 외인순매수금액(억), 기관순매수금액(억)]}
     수량은 주. 외국인은 거래소 실시간 집계, 기관은 증권사 잠정 집계(장중 몇 차례 갱신)라 실제 확정치와 다를 수 있음."""
     out = {}
-    for j, inv in ((0, "6"), (3, "7")):          # 6 외국인, 7 기관계
-        rows = k.pages("/api/dostk/mrkcond", "ka10063", {"mrkt_tp": "000", "amt_qty_tp": "1", "invsr": inv, "frgn_all": "1",
+    for j, inv in ((0, "6"), (3, "7")):          # 6 외국인, 7 기관계. frgn_all=1 은 '외국계 창구'만이라 0(전체)으로
+        rows = k.pages("/api/dostk/mrkcond", "ka10063", {"mrkt_tp": "000", "amt_qty_tp": "1", "invsr": inv, "frgn_all": "0",
                                                           "smtm_netprps_tp": "0", "stex_tp": "3"}, max_pages=3)
         for r in rows:
             c = re.sub(r"\D", "", str(r.get("stk_cd", "")))[:6]
