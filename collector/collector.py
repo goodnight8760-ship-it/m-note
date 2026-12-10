@@ -379,6 +379,7 @@ def investors(k, codes):
     sg = lambda v: num(re.sub(r"^-+", "-", str(v or "0")))
     fi, rk = {}, {}
     for mk, mt in (("k", "001"), ("q", "101")):
+        full = {}                                                     # 이 시장 전체 {코드: [이름, 등락률, 외순수량, 외순금액, 기순수량, 기순금액]}
         for key, j, inv in (("f", 0, "6"), ("o", 3, "7")):          # 6 외국인, 7 기관계. frgn_all=1 은 '외국계 창구'만이라 0(전체)
             rows = k.pages("/api/dostk/mrkcond", "ka10063", {"mrkt_tp": mt, "amt_qty_tp": "1", "invsr": inv, "frgn_all": "0",
                                                               "smtm_netprps_tp": "0", "stex_tp": "3"}, max_pages=3)
@@ -395,8 +396,15 @@ def investors(k, codes):
                     v[j], v[j + 1], v[j + 2], v[6 + j // 3] = b, sl, net, amt
                 if not ETF_RE.search(name):
                     L.append([c, name, round(sg(r.get("flu_rt")), 2), net, amt, b, sl])
+                    w = full.setdefault(c, [name, round(sg(r.get("flu_rt")), 2), 0, 0, 0, 0])
+                    w[2 + j // 3 * 2], w[3 + j // 3 * 2] = net, amt
             L.sort(key=lambda x: -x[4])
             rk.setdefault(mk, {})[key] = {"buy": [x for x in L if x[4] > 0][:10], "sell": [x for x in L[::-1] if x[4] < 0][:10]}
+        # 외인·기관 동반 순매수/순매도: 시장 전체에서 둘 다 같은 방향인 종목, 두 금액 합 순 20개
+        # 행 = [코드, 이름, 등락률, 외순수량, 외순금액, 기순수량, 기순금액]
+        B = [[c] + v for c, v in full.items()]
+        rk[mk]["both"] = {"buy": sorted([x for x in B if x[4] > 0 and x[6] > 0], key=lambda x: -(x[4] + x[6]))[:20],
+                          "sell": sorted([x for x in B if x[4] < 0 and x[6] < 0], key=lambda x: x[4] + x[6])[:20]}
     return fi, rk
 
 

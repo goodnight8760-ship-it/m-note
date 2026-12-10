@@ -538,14 +538,18 @@
       <span class="r"><span class="seg"><button data-ivm="k" class="${mk === "k" ? "on" : ""}">코스피</button><button data-ivm="q" class="${mk === "q" ? "on" : ""}">코스닥</button></span>
       <span class="seg"><button data-ivs="buy" class="${side === "buy" ? "on" : ""}">순매수</button><button data-ivs="sell" class="${side === "sell" ? "on" : ""}">순매도</button></span></span></div>`;
     if (!V?.[mk]) return head + '<div class="card mu">아직 받은 외인·기관 매매가 없습니다. PC 수집기(run.bat)를 최신으로 다시 켜면 5분 안에 채워집니다.</div>';
-    const F = V[mk].f?.[side] || [], O = V[mk].o?.[side] || [];
-    const both = new Set(F.map((x) => x[0]).filter((c) => O.some((y) => y[0] === c)));
+    const F = V[mk].f?.[side] || [], O = V[mk].o?.[side] || [], BL = V[mk].both?.[side];
+    const both = new Set(BL ? BL.map((x) => x[0]) : F.map((x) => x[0]).filter((c) => O.some((y) => y[0] === c)));
     const list = (L, who) => L.map((x, i) => `<div class="ivr${both.has(x[0]) ? " both" : ""}"><b class="no">${i + 1}</b>
         <div class="nm">${nlink(x[0], x[1])}${newsIcon(x[1])} ${pct(x[2], 1)}${both.has(x[0]) ? '<span class="pill hot">동반</span>' : ""}
           <div class="sub">매수 ${qf(x[5])} · 매도 ${qf(x[6])}</div></div>
         <div class="v"><b class="${x[4] > 0 ? "up" : "dn"} num">${x[4] > 0 ? "+" : ""}${Math.round(x[4]).toLocaleString()}억</b><div class="sub num">${x[3] > 0 ? "+" : "−"}${qf(x[3])}</div></div></div>`).join("") || '<div class="mu" style="padding:10px 0">없음</div>';
-    const BT = [...both].map((c) => F.find((x) => x[0] === c));
-    return head + `${BT.length ? `<div class="card" style="margin-bottom:12px"><b>외인·기관 동반 ${side === "buy" ? "순매수" : "순매도"}</b> <span class="mu">${BT.map((x) => nlink(x[0], x[1])).join(", ")}</span></div>` : ""}
+    const sg = (v) => `<b class="${v > 0 ? "up" : "dn"} num">${v > 0 ? "+" : ""}${r1(v)}억</b>`;
+    const bothCard = BL ? `<div class="sh"><h2>외인·기관 동반 ${side === "buy" ? "순매수" : "순매도"}</h2><span class="r sub">시장 전체 · 두 금액 합 순 ${BL.length}종목</span></div>
+      <div class="card" style="margin-bottom:14px">${BL.map((x, i) => `<div class="ivr bth"><b class="no">${i + 1}</b>
+        <div class="nm">${nlink(x[0], x[1])}${newsIcon(x[1])} ${pct(x[2], 1)}</div>
+        <div class="v2"><span><em>외인</em>${sg(x[4])}<span class="sub num">${x[3] > 0 ? "+" : "−"}${qf(x[3])}</span></span><span><em>기관</em>${sg(x[6])}<span class="sub num">${x[5] > 0 ? "+" : "−"}${qf(x[5])}</span></span></div></div>`).join("") || '<div class="mu" style="padding:10px 0">없음</div>'}</div>` : "";
+    return head + bothCard + `
       <div class="g2"><div><div class="sh"><h2>외국인</h2><span class="r sub">순${side === "buy" ? "매수" : "매도"} 금액순</span></div><div class="card">${list(F)}</div></div>
       <div><div class="sh"><h2>기관</h2><span class="r sub">순${side === "buy" ? "매수" : "매도"} 금액순</span></div><div class="card">${list(O)}</div></div></div>
       <div class="sub" style="margin-top:8px">${esc(S.day.fiT || "")} 기준 · 키움 장중 투자자별 매매(ETF 제외). 외국인은 거래소 집계, 기관은 증권사 잠정 집계라 장 마감 뒤 확정치와 다를 수 있습니다.</div>`;
