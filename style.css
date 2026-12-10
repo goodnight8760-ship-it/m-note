@@ -235,3 +235,4 @@ details>summary{cursor:pointer;font-weight:700}
 .tgs .pill{cursor:pointer}.tgl .more{margin-top:8px;width:100%;padding:8px;border:1px solid var(--line);background:var(--soft);border-radius:8px;color:var(--tx);cursor:pointer}
 @media(max-width:760px){.tgl .tgr{grid-template-columns:40px 1fr}.tgs{grid-column:2;justify-content:flex-start}}
 .tgrel{grid-column:2/-1;display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;margin-top:-2px}.tgrel em{font-style:normal;color:var(--br);background:var(--brs);border-radius:4px;padding:0 5px;margin-right:6px;font-size:11px}.tgrel a{cursor:pointer;color:var(--tx)}
+.sesb{display:flex;justify-content:center;margin:2px 0 12px}.sesb .seg button{padding:7px 14px}

@@ -156,14 +156,14 @@
   // ── 그래프 ──
   // lines: [{pts:[[분,값]], color, name, dash, label}], opt: {h, zero, zeroLabel, area:{pts,color}}
   function bigChart(lines, opt = {}) {
-    const W = 600, H = opt.h || 260, m0 = 540, m1 = 930, pad = 12;
+    const W = 600, H = opt.h || 260, m0 = opt.m0 ?? 540, m1 = opt.m1 ?? 930, pad = 12, TK = opt.ticks || [540, 630, 720, 810, 930];
     const all = lines.flatMap((l) => l.pts.map((p) => p[1]));
     if (!all.length) return '<div class="empty">데이터 없음</div>';
     let lo = Math.min(...all), hi = Math.max(...all);
     if (opt.zero) { lo = Math.min(lo, 0); hi = Math.max(hi, 0); }
     const sp = (hi - lo) || 1; lo -= sp * 0.08; hi += sp * 0.08;
     const X = (m) => ((Math.max(m0, Math.min(m1, m)) - m0) / (m1 - m0)) * W, Y = (v) => pad + (1 - (v - lo) / (hi - lo)) * (H - 2 * pad);
-    const grid = [540, 630, 720, 810, 930].map((m) => `<line x1="${X(m)}" x2="${X(m)}" y1="0" y2="${H}" class="gl" vector-effect="non-scaling-stroke"/>`).join("");
+    const grid = TK.map((m) => `<line x1="${X(m)}" x2="${X(m)}" y1="0" y2="${H}" class="gl" vector-effect="non-scaling-stroke"/>`).join("");
     let area = "";
     if (opt.area?.pts?.length > 1) {
       const a = opt.area.pts, alo = Math.min(...a.map((p) => p[1])), ahi = Math.max(...a.map((p) => p[1])), as = (ahi - alo) || 1;
@@ -178,7 +178,7 @@
     const zl = opt.zero && opt.zeroLabel ? `<div class="el mu" style="top:${Y(0) / H * 100}%;font-size:15px">${opt.zeroLabel}</div>` : "";
     return `<div class="ch" style="height:${H}px"><div style="position:relative;height:100%"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="height:${H}px">${grid}${area}${zero}${ls}</svg>${dots}</div>
       ${tags.map((t) => `<div class="el" style="top:${t.y}%;color:${t.l.color}">${t.l.label}</div>`).join("")}${zl}</div>
-      <div class="ax"><span>09:00</span><span>10:30</span><span>12:00</span><span>13:30</span><span>15:30</span></div>`;
+      <div class="ax">${TK.map((m) => `<span>${Radar.minToT(m)}</span>`).join("")}</div>`;
   }
   function spark(pts, color, w = 150, h = 24) {
     if (!pts || pts.length < 2) return "";
@@ -359,6 +359,39 @@
   const INV = [["f", "외국인"], ["o", "기관계"], ["i", "개인"], ["e", "기타법인"], ["sc", "금융투자"], ["iv", "투신"], ["pn", "연기금"], ["pe", "사모펀드"], ["ins", "보험"], ["bk", "은행"], ["jn", "기타금융"], ["na", "국가"]];
   function flow() {
     if (!snaps().length) return noData();
+    const ses = S.ses || (snaps().slice(-1)[0].nx && snaps().slice(-1)[0].t >= "15:30" ? "nxt" : "krx");
+    setTimeout(() => document.querySelectorAll("[data-ses]").forEach((b) => b.onclick = () => { S.ses = b.dataset.ses; render(); }));
+    const sesBar = `<div class="sesb"><span class="seg"><button data-ses="krx" class="${ses === "krx" ? "on" : ""}">정규장 (KRX+NXT)</button><button data-ses="nxt" class="${ses === "nxt" ? "on" : ""}">넥스트 프리·애프터</button></span></div>`;
+    if (ses === "nxt") return sesBar + nxtView();
+    return sesBar + flowKrx();
+  }
+  // 넥스트레이드 프리(08:00~08:50)·애프터(15:30~20:00). 값은 NXT 하루 누적 → 애프터는 15:30 값을 빼서 그 시간대만
+  function nxtView() {
+    const all = snaps().filter((s) => s.nx), k = S.mk, n = k === "k" ? "코스피" : "코스닥";
+    setTimeout(() => document.querySelectorAll("[data-mk]").forEach((b) => b.onclick = () => { S.mk = b.dataset.mk; render(); }));
+    const mkBar = `<span class="seg red"><button data-mk="k" class="${k === "k" ? "on" : ""}">코스피</button><button data-mk="q" class="${k === "q" ? "on" : ""}">코스닥</button></span>`;
+    if (!all.length) return `<div class="card mu">넥스트레이드 기록이 아직 없습니다. 프리마켓(08:00~08:50)과 애프터마켓(15:30~20:00)에 PC 수집기가 1분마다 받습니다.</div>`;
+    const aft = all.filter((s) => s.t >= "15:30"), pre = all.filter((s) => s.t < "09:00");
+    const which = S.nxS || (aft.length ? "aft" : "pre"), L = which === "aft" ? aft : pre;
+    setTimeout(() => document.querySelectorAll("[data-nxs]").forEach((b) => b.onclick = () => { S.nxS = b.dataset.nxs; render(); }));
+    const sBar = `<span class="seg"><button data-nxs="pre" class="${which === "pre" ? "on" : ""}">프리 08:00~08:50</button><button data-nxs="aft" class="${which === "aft" ? "on" : ""}">애프터 15:30~20:00</button></span>`;
+    if (!L.length) return `<div class="sh"><h2 style="font-size:16px">${fmtD(S.day.date)} 넥스트레이드</h2><span class="r">${sBar}</span></div><div class="card mu">이 시간대 기록이 아직 없습니다.</div>`;
+    const base = which === "aft" ? L[0] : null, last = L[L.length - 1];
+    const bAmt = new Map((base?.nx.s || []).map((r) => [r[0], r[3]]));
+    const rows = (last.nx.s || []).map((r) => ({ r, a: which === "aft" ? r[3] - (bAmt.get(r[0]) ?? 0) : r[3] })).filter((x) => x.a > 0.5).sort((a, b) => b.a - a.a).slice(0, 20);
+    const invAt = (s) => s.nx.inv?.[k], b0 = base ? invAt(base) : null, cur = invAt(last);
+    const dv = (v, c) => v ? v[c] - (b0?.[c] ?? 0) : null;
+    const IC2 = [["i", "개인", "#f06a1d"], ["f", "외국인", "#2a6de0"], ["o", "기관", "#10a37f"]];
+    const lines = IC2.map(([c, nm, col]) => ({ name: nm, color: col, pts: L.filter((s) => invAt(s)).map((s) => [toMin(s.t), dv(invAt(s), c)]), label: cur ? sgn(dv(cur, c)) : null }));
+    const rng = which === "aft" ? { m0: 930, m1: 1200, ticks: [930, 1020, 1110, 1200] } : { m0: 480, m1: 530, ticks: [480, 505, 530] };
+    return `<div class="sh"><h2 style="font-size:16px">${fmtD(S.day.date)} 넥스트레이드 <span class="mu" style="font-size:12px">${esc(last.t)} 기준</span></h2><span class="r">${sBar} ${mkBar}</span></div>
+      <div class="sh"><h2>${n} 투자자 순매수 (${which === "aft" ? "애프터마켓" : "프리마켓"})</h2><span class="sub">NXT만 · 누적 · 억원${which === "aft" ? ` · ${esc(base.t)} 기준 증가분` : ""}</span></div>
+      <div class="card">${cur ? `<div class="lg">${lines.map((l) => `<span><i style="background:${l.color}"></i>${l.name}</span>`).join("")}</div>${bigChart(lines, { zero: true, zeroLabel: "0", h: 240, ...rng })}` : '<div class="mu">NXT 투자자 순매수를 받지 못했습니다(키움이 이 시간대 NXT 투자자 집계를 안 줄 수 있음).</div>'}</div>
+      <div class="sh"><h2>NXT 거래대금 상위</h2><span class="sub">${which === "aft" ? "15:30 이후 거래대금" : "프리마켓 거래대금"} · 등락률은 전일 종가 대비</span></div>
+      <div class="card">${rows.map((x, i) => `<div class="row"><b class="mu num" style="width:22px">${i + 1}</b>${nlink(x.r[0], x.r[1])}${newsIcon(x.r[1])}<span class="r">${pct(x.r[2])}<span class="mu num">${fx(x.r[4], 0)}</span><span class="num">${won(x.a)}</span></span></div>`).join("") || '<div class="mu">거래 없음</div>'}</div>
+      <p class="desc">지수는 정규장(KRX)에서만 계산돼 넥스트 프리·애프터마켓에는 없습니다. 투자자 순매수는 키움 업종별 투자자(NXT) 잠정치입니다.</p>`;
+  }
+  function flowKrx() {
     const k = S.mk, n = k === "k" ? "코스피" : "코스닥", I = lastOf("idx"), V = lastOf("inv"), last = lastSnap();
     const nq = (S.mkt?.items || []).find((x) => x.sym === "NQ=F");
     const nqPts = nq?.prev && nq.pts ? nq.pts.map(([em, v]) => { const d = new Date((em + 540) * 60000); return [d.toISOString().slice(0, 10), d.getUTCHours() * 60 + d.getUTCMinutes(), v]; }).filter((p) => p[0] === S.day.date && p[1] >= 540 && p[1] <= 935).map((p) => [p[1], (p[2] / nq.prev - 1) * 100]) : [];

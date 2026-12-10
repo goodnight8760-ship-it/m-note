@@ -499,10 +499,39 @@ def dispatch_due(gh):
             log(f"{wf} 실행 요청 실패 {r.status_code}")
 
 
+def nxt(k):
+    """넥스트레이드(NXT)만: 거래대금 상위 + 시장별 투자자 순매수. 프리(08:00~08:50)·애프터(15:30~20:00)에 1분마다.
+    값은 NXT 하루 누적이라 애프터마켓만 보려면 화면에서 15:30 값을 빼서 씀."""
+    out = {}
+    try:
+        top = k.pages("/api/dostk/rkinfo", "ka10032", {"mrkt_tp": "000", "mang_stk_incls": "0", "stex_tp": "2"},
+                      max_pages=1, debug=os.path.join(HERE, "out", "debug_ka10032_nxt.json"))
+        rows = [to_row(r) for r in top]
+        out["s"] = sorted([r for r in rows if len(r[0]) == 6 and r[1] and not ETF_RE.search(r[1])], key=lambda r: -r[3])[:40]
+    except Exception as e:
+        log(f"NXT 상위 실패: {e}")
+    inv = {}
+    for key, mk, code in (("k", "0", "001"), ("q", "1", "101")):
+        try:
+            d, _, _ = k.post("/api/dostk/sect", "ka10051", {"mrkt_tp": mk, "amt_qty_tp": "0", "base_dt": now().strftime("%Y%m%d"), "stex_tp": "2"})
+            rows = [r for r in first_list(d) if str(r.get("inds_cd", "")).startswith(code)]
+            if rows:
+                inv[key] = {a: int(num(rows[0].get(b))) for a, b in INV_KEYS}
+        except Exception as e:
+            log(f"NXT 투자자 {code} 실패: {e}")
+    if inv:
+        out["inv"] = inv
+    return out
+
+
 def run_once(k, gh, dry):
     th = themes_today(lambda: themes(k))
     snap = snapshot(k)
     snap["idx"], snap["inv"] = market(k)
+    if snap["t"] < "09:00" or snap["t"] >= "15:30":     # 넥스트레이드 프리·애프터마켓
+        nx = nxt(k)
+        if nx:
+            snap["nx"] = nx
     extra = None
     global _last_special
     if _last_special is None or time.time() - _last_special >= 600:
