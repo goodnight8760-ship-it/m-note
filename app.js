@@ -623,12 +623,39 @@
       ${jbCard()}
       <div class="grid">${[1, 2, 3, 4].map((k) => `<div class="card"><h3>${k}. ${Radar.NAMES[k]} <span class="pill ok">${P[k].length}</span></h3><div class="sub">${DESC[k]}</div>
         ${P[k].slice(0, 12).map((x) => `<div class="pt"><span>${nlink(x.code, x.name)} ${pct(x.rate)}</span><span class="mu num">${won(x.amt)}</span>${fiLine(x.code)}${curve(x.curve)}</div>`).join("") || '<div class="mu" style="padding:10px 0">해당 없음</div>'}</div>`).join("")}</div>
-      ${scoreCard()}`;
+      ${jbResult()}${scoreCard()}`;
   }
   const ret = (a, b) => a && b ? (b / a - 1) * 100 : null;
   const avg = (v) => (v = v.filter((x) => x != null)).length ? v.reduce((a, b) => a + b, 0) / v.length : null;
   // 다음날 장중: 오늘 실시간 가격으로 "지금" 수익률
-  const nowPx = (code) => { const sn = S.day?.date > (Object.keys(S.score?.days || {}).sort().slice(-1)[0] || "") ? snaps() : []; const L = sn[sn.length - 1]; const r = L && L.s.concat(L.up || []).find((x) => x[0] === code); return r?.[4] || null; };
+  // 채점 전 종목: 오늘 실시간 등락률(= 전일 종가 대비)
+  const nowR = (code) => { if (!(S.day?.date > (Object.keys(S.score?.days || {}).sort().slice(-1)[0] || ""))) return null; const L = snaps().slice(-1)[0]; const r = L && L.s.concat(L.up || []).find((x) => x[0] === code); return r ? r[2] : null; };
+  // 오늘 실시간: 전일 종가 대비 시가(09:05 이전 첫 값)·장중 고가·현재 (%)
+  function liveStats(code) {
+    let o = null, hi = null, last = null;
+    for (const x of snaps()) { const r = x.s.concat(x.up || []).find((y) => y[0] === code); if (!r || !r[4]) continue; if (o == null && x.t <= "09:05") o = r[4]; hi = Math.max(hi ?? 0, r[4]); last = r; }
+    if (!last) return null;
+    const pc = last[4] / (1 + last[2] / 100), q = (v) => v == null ? null : (v / pc - 1) * 100;
+    return { o: q(o), h: q(hi), c: last[2], t: snaps().slice(-1)[0]?.t };
+  }
+  // 직전 거래일 종배 후보 종목별 성적
+  function jbResult() {
+    once("hist", "history-data", "history.json", { days: {} });
+    if (!S.hist || !S.day) return "";
+    const D = Object.keys(S.hist.days || {}).filter((d) => d < S.day.date && S.hist.days[d].jb).sort().pop();
+    if (!D) return "";
+    const J = S.hist.days[D].jb, tag = new Map(), base = new Map();
+    for (const k of ["jb", "jbB", "jbN", "jbL"]) for (const r of J[k] || []) { if (!base.has(r[0])) base.set(r[0], r); if (k !== "jb") (tag.get(r[0]) || tag.set(r[0], []).get(r[0])).push({ jbB: "동반", jbN: "고가", jbL: "대장" }[k]); }
+    const sc = S.score?.days?.[D], fin = new Map();
+    for (const k of ["jb", "jbB", "jbN", "jbL"]) for (const r of sc?.[k] || []) if (r[2] && r[6]) fin.set(r[0], { o: ret(r[2], r[3]), h: ret(r[2], r[4]), c: ret(r[2], r[6]) });
+    const L = [...base.values()].map((r) => ({ r, inJb: (J.jb || []).some((x) => x[0] === r[0]), res: fin.get(r[0]) || liveStats(r[0]), done: fin.has(r[0]) }))
+      .sort((a, b) => (b.inJb - a.inJb) || (b.r[4] ?? 0) - (a.r[4] ?? 0) || b.r[3] - a.r[3]);
+    const C = L.filter((x) => x.res?.c != null).map((x) => x.res.c), live = L.some((x) => !x.done && x.res);
+    return `<div class="sh"><h2>${fmtD(D)} 종배 후보 → 다음날 성적</h2><span class="sub">${fmtD(D)} 종가에 샀다면 · ${live ? `오늘 ${esc(snaps().slice(-1)[0]?.t || "")} 기준 장중` : "확정"}</span></div>
+      <div class="card"><table><tr><td class="mu">종목</td><td class="r mu">점수</td><td class="r mu">당일</td><td class="r mu">시가</td><td class="r mu">고가</td><td class="r mu">${live ? "현재" : "종가"}</td></tr>
+      ${L.map(({ r, inJb, res }) => `<tr><td>${nlink(r[0], r[1])} ${inJb ? '<span class="pill ok">후보</span>' : ""}${(tag.get(r[0]) || []).map((t) => `<span class="pill">${t}</span>`).join("")}</td><td class="r num">${r[4] ?? "-"}</td><td class="r">${pct(r[2])}</td><td class="r">${pct(res?.o)}</td><td class="r">${pct(res?.h)}</td><td class="r"><b>${pct(res?.c)}</b></td></tr>`).join("")}</table>
+      <div class="sub" style="margin-top:6px">${C.length ? `평균 ${pct(avg(C))} · 오른 종목 ${C.filter((v) => v > 0).length}/${C.length}` : ""}${L.some((x) => !x.res) ? " · 오늘 거래대금 상위에 없는 종목은 장 마감 채점 뒤 표시" : ""}</div></div>`;
+  }
   function scoreCard() {
     once("score", "history-data", "scores.json", { days: {} });
     if (!S.score) return "";
@@ -638,15 +665,15 @@
     const KEYS = [1, 2, 3, 4, "jb", "jbB", "jbN", "jbL"], lab = (k) => JBN[k] || `${k}. ${Radar.NAMES[k]}`;
     let live = false;
     const rows = KEYS.map((k) => {
-      const R = days.flatMap(([, d]) => d[k] || []).filter((r) => r[2] && (r[6] || nowPx(r[0])));
+      const R = days.flatMap(([, d]) => d[k] || []).filter((r) => r[2] && r[6] || nowR(r[0]) != null);
       if (R.some((r) => !r[6])) live = true;
-      const o = R.map((r) => r[6] ? ret(r[2], r[3]) : null), h = R.map((r) => r[6] ? ret(r[2], r[4]) : null), c = R.map((r) => ret(r[2], r[6] || nowPx(r[0])));
+      const o = R.map((r) => r[6] ? ret(r[2], r[3]) : null), h = R.map((r) => r[6] ? ret(r[2], r[4]) : null), c = R.map((r) => r[2] && r[6] ? ret(r[2], r[6]) : nowR(r[0]));
       return [k, R.length, avg(o), avg(h), avg(c), R.length ? c.filter((x) => x > 0).length / R.length * 100 : null];
     });
     const recent = days.slice(0, 10).map(([D, d]) => {
-      const L = KEYS.flatMap((k) => (d[k] || []).map((r) => [k, r])).filter(([, r]) => r[2]);
+      const L = KEYS.flatMap((k) => (d[k] || []).map((r) => [k, r]));
       if (!L.length) return "";
-      return `<div class="sc"><b>${esc(D)}</b>${d.final ? "" : ' <span class="pill">다음날 대기</span>'}${L.map(([k, r]) => `<div class="row"><span class="pill ok">${typeof k === "number" ? k : { jb: "종배", jbB: "동반", jbN: "고가", jbL: "대장" }[k]}</span>${nlink(r[0], r[1])}<span class="r mu">${r[6] ? `시가 ${pct(ret(r[2], r[3]))} · 고가 ${pct(ret(r[2], r[4]))} · 종가 ${pct(ret(r[2], r[6]))}` : nowPx(r[0]) ? `지금 ${pct(ret(r[2], nowPx(r[0])))}` : "다음날 대기"}</span></div>`).join("")}</div>`;
+      return `<div class="sc"><b>${esc(D)}</b>${d.final ? "" : ' <span class="pill">다음날 대기</span>'}${L.map(([k, r]) => `<div class="row"><span class="pill ok">${typeof k === "number" ? k : { jb: "종배", jbB: "동반", jbN: "고가", jbL: "대장" }[k]}</span>${nlink(r[0], r[1])}<span class="r mu">${r[6] ? `시가 ${pct(ret(r[2], r[3]))} · 고가 ${pct(ret(r[2], r[4]))} · 종가 ${pct(ret(r[2], r[6]))}` : nowR(r[0]) != null ? `지금 ${pct(nowR(r[0]))}` : "다음날 대기"}</span></div>`).join("")}</div>`;
     }).join("");
     return head + `<div class="card"><table><tr><td class="mu">패턴</td><td class="r mu">건수</td><td class="r mu">시가</td><td class="r mu">고가</td><td class="r mu">종가</td><td class="r mu">종가 상승 비율</td></tr>
       ${rows.map((r) => `<tr${r[0] === "jb" ? ' class="sep"' : ""}><td>${lab(r[0])}</td><td class="r">${r[1]}</td><td class="r">${pct(r[2])}</td><td class="r">${pct(r[3])}</td><td class="r">${pct(r[4])}</td><td class="r">${r[5] == null ? "-" : r[5].toFixed(0) + "%"}</td></tr>`).join("")}</table>
