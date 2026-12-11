@@ -40,6 +40,12 @@ export async function scoreAll(hist, prev) {
       const nx = [...m.keys()].sort().find((x) => x > D);
       if (nx) { const c = m.get(nx); row[3] = c[0]; row[4] = c[1]; row[5] = c[2]; row[6] = c[3]; row[7] = nx; }
     }
+    // Yahoo에 없는 날·종목은 키움 수집 가격(history px)으로 채움
+    if (row[2] == null) row[2] = hist.days[D]?.px?.[code]?.[3] ?? null;
+    if (!row[7]) {
+      const nx = Object.keys(hist.days).sort().find((x) => x > D), c = nx && hist.days[nx].px?.[code];
+      if (c) { row[3] = c[0]; row[4] = c[1]; row[5] = c[2]; row[6] = c[3]; row[7] = nx; }
+    }
     if (!row[7] || !settled(row[7]) || row[2] == null) out.days[D].final = false;
     out.days[D][k].push(row);
   }

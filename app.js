@@ -626,7 +626,9 @@
       ${scoreCard()}`;
   }
   const ret = (a, b) => a && b ? (b / a - 1) * 100 : null;
-  const avg = (v) => v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
+  const avg = (v) => (v = v.filter((x) => x != null)).length ? v.reduce((a, b) => a + b, 0) / v.length : null;
+  // 다음날 장중: 오늘 실시간 가격으로 "지금" 수익률
+  const nowPx = (code) => { const sn = S.day?.date > (Object.keys(S.score?.days || {}).sort().slice(-1)[0] || "") ? snaps() : []; const L = sn[sn.length - 1]; const r = L && L.s.concat(L.up || []).find((x) => x[0] === code); return r?.[4] || null; };
   function scoreCard() {
     once("score", "history-data", "scores.json", { days: {} });
     if (!S.score) return "";
@@ -642,7 +644,7 @@
     const recent = days.slice(0, 10).map(([D, d]) => {
       const L = KEYS.flatMap((k) => (d[k] || []).map((r) => [k, r])).filter(([, r]) => r[2]);
       if (!L.length) return "";
-      return `<div class="sc"><b>${esc(D)}</b>${d.final ? "" : ' <span class="pill">다음날 대기</span>'}${L.map(([k, r]) => `<div class="row"><span class="pill ok">${typeof k === "number" ? k : { jb: "종배", jbB: "동반", jbN: "고가", jbL: "대장" }[k]}</span>${nlink(r[0], r[1])}<span class="r mu">${r[6] ? `시가 ${pct(ret(r[2], r[3]))} · 고가 ${pct(ret(r[2], r[4]))} · 종가 ${pct(ret(r[2], r[6]))}` : "다음날 대기"}</span></div>`).join("")}</div>`;
+      return `<div class="sc"><b>${esc(D)}</b>${d.final ? "" : ' <span class="pill">다음날 대기</span>'}${L.map(([k, r]) => `<div class="row"><span class="pill ok">${typeof k === "number" ? k : { jb: "종배", jbB: "동반", jbN: "고가", jbL: "대장" }[k]}</span>${nlink(r[0], r[1])}<span class="r mu">${r[6] ? `시가 ${pct(ret(r[2], r[3]))} · 고가 ${pct(ret(r[2], r[4]))} · 종가 ${pct(ret(r[2], r[6]))}` : nowPx(r[0]) ? `지금 ${pct(ret(r[2], nowPx(r[0])))}` : "다음날 대기"}</span></div>`).join("")}</div>`;
     }).join("");
     return head + `<div class="card"><table><tr><td class="mu">패턴</td><td class="r mu">건수</td><td class="r mu">시가</td><td class="r mu">고가</td><td class="r mu">종가</td><td class="r mu">종가 상승 비율</td></tr>
       ${rows.map((r) => `<tr${r[0] === "jb" ? ' class="sep"' : ""}><td>${lab(r[0])}</td><td class="r">${r[1]}</td><td class="r">${pct(r[2])}</td><td class="r">${pct(r[3])}</td><td class="r">${pct(r[4])}</td><td class="r">${r[5] == null ? "-" : r[5].toFixed(0) + "%"}</td></tr>`).join("")}</table>

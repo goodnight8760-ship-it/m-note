@@ -47,6 +47,20 @@ hist.days[lt.date] = {
   const J = RD.jongbae(day, T, { t: "15:20" });
   if (J) hist.days[lt.date].jb = Object.fromEntries(Object.entries(J.groups).map(([k, L]) => [k, L.map((x) => [x.code, x.name, x.rate, Math.round(x.amt), x.score])]));
 }
+// 키움 수집 가격으로 일봉 근사(시가는 09:05 이전 첫 값, 고가·저가·종가는 15:35까지) → Yahoo에 없을 때 성적표 대체용
+const pxOf = (dy) => {
+  const m = {}, sn = (dy?.snaps || []).filter((x) => x.t <= "15:35");
+  for (const x of sn) for (const r of x.s.concat(x.up || [])) {
+    const p = r[4]; if (!p) continue;
+    const o = m[r[0]] ||= [x.t <= "09:05" ? p : null, p, p, p];
+    o[1] = Math.max(o[1], p); o[2] = Math.min(o[2], p); o[3] = p;
+  }
+  return m;
+};
+hist.days[lt.date].px = pxOf(day);
+for (const D of Object.keys(hist.days)) if (!hist.days[D].px && D !== lt.date) {
+  const dy = await readJson("live-data", `live/${D}.json`); if (dy) hist.days[D].px = pxOf(dy);
+}
 // 수급패턴 다음날 성적표(Yahoo 일봉). 실패해도 기록은 올림
 let scores = (await readJson("history-data", "scores.json")) || null;
 try { scores = await scoreAll(hist, scores); } catch (e) { console.log("성적표 실패:", e.message); }

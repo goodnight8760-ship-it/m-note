@@ -476,6 +476,8 @@ DISPATCH = [
     ("autotheme.yml", 600, "09:05", "16:00"),  # 급등주 테마 자동 분류
     ("dart.yml", 900, "07:00", "20:00"),       # 공시
     ("news.yml", 1200, "07:00", "20:00"),      # 당일뉴스
+    ("daily.yml", 86400, "15:40", "15:50"),    # 장마감 기록 + 성적표(장중값)
+    ("daily.yml", 86400, "18:10", "18:20"),    # 성적표 확정(18시 이후 final)
 ]
 _disp_last = {}
 _disp_off = [False]
@@ -486,9 +488,9 @@ def dispatch_due(gh):
         return
     hm = now().strftime("%H:%M")
     for wf, every, a, b in DISPATCH:
-        if not (a <= hm <= b) or time.time() - _disp_last.get(wf, 0) < every:
+        if not (a <= hm <= b) or time.time() - _disp_last.get((wf, a), 0) < every:
             continue
-        _disp_last[wf] = time.time()
+        _disp_last[(wf, a)] = time.time()
         r = requests.post(f"{GH}/repos/{gh.repo}/actions/workflows/{wf}/dispatches", headers=gh.h, json={"ref": "main"}, timeout=20)
         if r.status_code in (403, 404):
             _disp_off[0] = True
