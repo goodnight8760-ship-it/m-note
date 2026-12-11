@@ -45,7 +45,7 @@ hist.days[lt.date] = {
 // 종배 후보(15:20 기준) + 조건별 묶음 → 성적표에서 패턴과 함께 채점
 {
   const J = RD.jongbae(day, T, { t: "15:20" });
-  if (J) hist.days[lt.date].jb = Object.fromEntries(Object.entries(J.groups).map(([k, L]) => [k, L.map((x) => [x.code, x.name, x.rate, Math.round(x.amt), x.score])]));
+  if (J) hist.days[lt.date].jb = Object.fromEntries(Object.entries(J.groups).map(([k, L]) => [k, L.map((x) => [x.code, x.name, x.rate, Math.round(x.amt), x.score, day.fi?.[x.code]?.[6] ?? null, day.fi?.[x.code]?.[7] ?? null])]));
 }
 // 키움 수집 가격으로 일봉 근사(시가는 09:05 이전 첫 값, 고가·저가·종가는 15:35까지) → Yahoo에 없을 때 성적표 대체용
 const pxOf = (dy) => {
@@ -59,7 +59,9 @@ const pxOf = (dy) => {
 };
 hist.days[lt.date].px = pxOf(day);
 for (const D of Object.keys(hist.days)) if (!hist.days[D].px && D !== lt.date) {
-  const dy = await readJson("live-data", `live/${D}.json`); if (dy) hist.days[D].px = pxOf(dy);
+  const dy = await readJson("live-data", `live/${D}.json`); if (!dy) continue;
+  hist.days[D].px = pxOf(dy);
+  for (const L of Object.values(hist.days[D].jb || {})) for (const x of L) if (x.length < 7) x.push(dy.fi?.[x[0]]?.[6] ?? null, dy.fi?.[x[0]]?.[7] ?? null);
 }
 // 수급패턴 다음날 성적표(Yahoo 일봉). 실패해도 기록은 올림
 let scores = (await readJson("history-data", "scores.json")) || null;

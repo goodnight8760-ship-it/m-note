@@ -6,12 +6,12 @@ const day = (ts) => new Date((ts + 9 * 3600) * 1000).toISOString().slice(0, 10);
 async function candles(code, sym) {
   for (const suf of sym[code] ? [sym[code]] : ["KS", "KQ"]) {
     try {
-      const r = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${code}.${suf}?range=3mo&interval=1d`, { headers: { "User-Agent": "Mozilla/5.0" } });
+      const r = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${code}.${suf}?range=6mo&interval=1d`, { headers: { "User-Agent": "Mozilla/5.0" } });
       if (!r.ok) continue;
       const res = (await r.json()).chart?.result?.[0], q = res?.indicators?.quote?.[0];
       if (!res?.timestamp?.length || !q) continue;
       const m = new Map();
-      res.timestamp.forEach((t, i) => { if (q.close[i] != null) m.set(day(t), [q.open[i], q.high[i], q.low[i], q.close[i]]); });
+      res.timestamp.forEach((t, i) => { if (q.close[i] != null) m.set(day(t), [q.open[i], q.high[i], q.low[i], q.close[i], q.volume?.[i] ?? null]); });
       if (m.size) { sym[code] = suf; return m; }
     } catch { /* 다음 시장으로 */ }
   }
@@ -48,6 +48,27 @@ export async function scoreAll(hist, prev) {
     }
     if (!row[7] || !settled(row[7]) || row[2] == null) out.days[D].final = false;
     out.days[D][k].push(row);
+  }
+  // 종배 후보 조건 기록(승률 분석용): 이평 배열·거래량 배수(Yahoo 일봉) + 외인·기관 순매수·대금·등락률(수집기)
+  out.feat ||= {};
+  for (const D of touched) {
+    const F = out.feat[D] ||= {};
+    for (const k of KEYS_JB) for (const x of hist.days[D].jb?.[k] || []) {
+      const f = F[x[0]] ||= { rate: x[2], amt: x[3], sc: x[4] ?? null, f: x[5] ?? null, o: x[6] ?? null };
+      const m = cache.get(x[0]);
+      if (m && f.ar == null) {
+        const ks = [...m.keys()].sort().filter((d) => d <= D);
+        if (ks[ks.length - 1] === D) {
+          const C = ks.map((d) => m.get(d)[3]), V = ks.map((d) => m.get(d)[4]);
+          const ma = (n) => C.length >= n ? C.slice(-n).reduce((a, b) => a + b, 0) / n : null;
+          const [a5, a20, a60] = [ma(5), ma(20), ma(60)];
+          if (a5 && a20 && a60) f.ar = a5 > a20 && a20 > a60 ? "up" : a5 < a20 && a20 < a60 ? "dn" : "mix";
+          if (a20) f.ab20 = C[C.length - 1] >= a20;
+          const pv = V.slice(-21, -1).filter((v) => v);
+          if (pv.length >= 10 && V[V.length - 1]) f.vr = +(V[V.length - 1] / (pv.reduce((a, b) => a + b, 0) / pv.length)).toFixed(2);
+        }
+      }
+    }
   }
   out.updated = kstStr();
   console.log("성적표:", touched.size, "일,", want.length, "건");

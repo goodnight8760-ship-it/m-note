@@ -623,7 +623,7 @@
       ${jbCard()}
       <div class="grid">${[1, 2, 3, 4].map((k) => `<div class="card"><h3>${k}. ${Radar.NAMES[k]} <span class="pill ok">${P[k].length}</span></h3><div class="sub">${DESC[k]}</div>
         ${P[k].slice(0, 12).map((x) => `<div class="pt"><span>${nlink(x.code, x.name)} ${pct(x.rate)}</span><span class="mu num">${won(x.amt)}</span>${fiLine(x.code)}${curve(x.curve)}</div>`).join("") || '<div class="mu" style="padding:10px 0">해당 없음</div>'}</div>`).join("")}</div>
-      ${jbResult()}${scoreCard()}`;
+      ${jbResult()}${jbStats()}${scoreCard()}`;
   }
   const ret = (a, b) => a && b ? (b / a - 1) * 100 : null;
   const avg = (v) => (v = v.filter((x) => x != null)).length ? v.reduce((a, b) => a + b, 0) / v.length : null;
@@ -655,6 +655,38 @@
       <div class="card"><table><tr><td class="mu">종목</td><td class="r mu">점수</td><td class="r mu">당일</td><td class="r mu">시가</td><td class="r mu">고가</td><td class="r mu">${live ? "현재" : "종가"}</td></tr>
       ${L.map(({ r, inJb, res }) => `<tr><td>${nlink(r[0], r[1])} ${inJb ? '<span class="pill ok">후보</span>' : ""}${(tag.get(r[0]) || []).map((t) => `<span class="pill">${t}</span>`).join("")}</td><td class="r num">${r[4] ?? "-"}</td><td class="r">${pct(r[2])}</td><td class="r">${pct(res?.o)}</td><td class="r">${pct(res?.h)}</td><td class="r"><b>${pct(res?.c)}</b></td></tr>`).join("")}</table>
       <div class="sub" style="margin-top:6px">${C.length ? `평균 ${pct(avg(C))} · 오른 종목 ${C.filter((v) => v > 0).length}/${C.length}` : ""}${L.some((x) => !x.res) ? " · 오늘 거래대금 상위에 없는 종목은 장 마감 채점 뒤 표시" : ""}</div></div>`;
+  }
+  // 종배 후보 조건별 승률: 확정된 날의 후보(조건 묶음 합집합)를 외인·기관/대금/거래량/이평/등락/점수로 나눠 다음날 성적 비교
+  function jbStats() {
+    if (!S.score) return "";
+    const all = [];
+    for (const [D, d] of Object.entries(S.score.days || {})) {
+      const seen = new Set(), F = S.score.feat?.[D] || {};
+      for (const k of ["jb", "jbB", "jbN", "jbL"]) for (const r of d[k] || []) {
+        if (seen.has(r[0]) || !r[2] || !r[6]) continue; seen.add(r[0]);
+        all.push({ f: F[r[0]] || {}, c: ret(r[2], r[6]), h: ret(r[2], r[4]), o: ret(r[2], r[3]) });
+      }
+    }
+    const head = `<div class="sh"><h2>종배 후보 조건별 승률</h2><span class="sub">다음날 종가가 전날 종가보다 높으면 승 · 매일 장 마감 뒤 자동 누적</span></div>`;
+    const days = new Set(Object.keys(S.score.days || {}).filter((D) => S.score.days[D].final)).size;
+    if (!all.length) return head + `<div class="card mu">확정된 다음날 성적이 아직 없습니다. 오늘 18시 채점부터 매일 쌓입니다. 조건별로 10건 이상 모여야 비교할 만합니다(대략 2~3주).</div>`;
+    const G = [
+      ["외인·기관", [["동반 순매수", (f) => f.f > 0 && f.o > 0], ["외인만 순매수", (f) => f.f > 0 && !(f.o > 0)], ["기관만 순매수", (f) => f.o > 0 && !(f.f > 0)], ["둘 다 순매도", (f) => f.f != null && f.o != null && f.f <= 0 && f.o <= 0]]],
+      ["거래대금", [["500억 미만", (f) => f.amt < 500], ["500~2,000억", (f) => f.amt >= 500 && f.amt < 2000], ["2,000억 이상", (f) => f.amt >= 2000]]],
+      ["거래량 (20일 평균 대비)", [["2배 미만", (f) => f.vr != null && f.vr < 2], ["2~5배", (f) => f.vr >= 2 && f.vr < 5], ["5배 이상", (f) => f.vr >= 5]]],
+      ["이평 배열 (5·20·60일)", [["정배열", (f) => f.ar === "up"], ["혼조", (f) => f.ar === "mix"], ["역배열", (f) => f.ar === "dn"]]],
+      ["20일선", [["위", (f) => f.ab20 === true], ["아래", (f) => f.ab20 === false]]],
+      ["당일 등락률", [["2~5%", (f) => f.rate < 5], ["5~10%", (f) => f.rate >= 5 && f.rate < 10], ["10~20%", (f) => f.rate >= 10 && f.rate < 20], ["20% 이상", (f) => f.rate >= 20]]],
+      ["종배 점수", [["3점 미만", (f) => f.sc != null && f.sc < 3], ["3점", (f) => f.sc === 3], ["4점", (f) => f.sc === 4], ["5점 이상", (f) => f.sc >= 5]]],
+    ];
+    const line = (nm, L) => {
+      const n = L.length, w = L.filter((x) => x.c > 0).length, h3 = L.filter((x) => x.h >= 3).length;
+      return `<tr${n < 10 ? ' class="mu"' : ""}><td>${nm}</td><td class="r">${n}</td><td class="r">${n ? `<b>${(w / n * 100).toFixed(0)}%</b>` : "-"}</td><td class="r">${pct(avg(L.map((x) => x.c)))}</td><td class="r">${pct(avg(L.map((x) => x.h)))}</td><td class="r">${n ? (h3 / n * 100).toFixed(0) + "%" : "-"}</td></tr>`;
+    };
+    return head + `<div class="card"><table><tr><td class="mu">조건</td><td class="r mu">건수</td><td class="r mu">승률</td><td class="r mu">평균 종가</td><td class="r mu">평균 고가</td><td class="r mu">고가 +3% 도달</td></tr>
+      ${line("전체", all)}
+      ${G.map(([g, B]) => `<tr class="sep"><td colspan="6" class="mu" style="padding-top:10px"><b>${g}</b></td></tr>${B.map(([nm, fn]) => line(nm, all.filter((x) => fn(x.f)))).join("")}`).join("")}</table>
+      <div class="sub" style="margin-top:6px">확정 ${days}일 · 후보 ${all.length}건(같은 날 중복 제거). 회색 줄은 10건 미만이라 아직 참고만. 외인·기관은 그날 장 마감 기준 순매수 금액, 거래량·이평은 Yahoo 일봉(없는 종목은 해당 줄에서 빠짐).</div></div>`;
   }
   function scoreCard() {
     once("score", "history-data", "scores.json", { days: {} });
