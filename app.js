@@ -636,9 +636,11 @@
     const head = `<div class="sh"><h2>다음날 성적표</h2><span class="sub">패턴·종배 조건에 걸린 날 종가에 샀다면 다음날 시가·고가·종가 평균 수익률</span></div>`;
     if (!days.length) return head + '<div class="card mu">장 마감 기록이 이틀 이상 쌓이면 여기에 패턴별 다음날 성적이 나옵니다.</div>';
     const KEYS = [1, 2, 3, 4, "jb", "jbB", "jbN", "jbL"], lab = (k) => JBN[k] || `${k}. ${Radar.NAMES[k]}`;
+    let live = false;
     const rows = KEYS.map((k) => {
-      const R = days.flatMap(([, d]) => d[k] || []).filter((r) => r[2] && r[6]);
-      const o = R.map((r) => ret(r[2], r[3])), h = R.map((r) => ret(r[2], r[4])), c = R.map((r) => ret(r[2], r[6]));
+      const R = days.flatMap(([, d]) => d[k] || []).filter((r) => r[2] && (r[6] || nowPx(r[0])));
+      if (R.some((r) => !r[6])) live = true;
+      const o = R.map((r) => r[6] ? ret(r[2], r[3]) : null), h = R.map((r) => r[6] ? ret(r[2], r[4]) : null), c = R.map((r) => ret(r[2], r[6] || nowPx(r[0])));
       return [k, R.length, avg(o), avg(h), avg(c), R.length ? c.filter((x) => x > 0).length / R.length * 100 : null];
     });
     const recent = days.slice(0, 10).map(([D, d]) => {
@@ -648,6 +650,7 @@
     }).join("");
     return head + `<div class="card"><table><tr><td class="mu">패턴</td><td class="r mu">건수</td><td class="r mu">시가</td><td class="r mu">고가</td><td class="r mu">종가</td><td class="r mu">종가 상승 비율</td></tr>
       ${rows.map((r) => `<tr${r[0] === "jb" ? ' class="sep"' : ""}><td>${lab(r[0])}</td><td class="r">${r[1]}</td><td class="r">${pct(r[2])}</td><td class="r">${pct(r[3])}</td><td class="r">${pct(r[4])}</td><td class="r">${r[5] == null ? "-" : r[5].toFixed(0) + "%"}</td></tr>`).join("")}</table>
+      ${live ? '<div class="sub" style="margin-top:6px">채점 전인 종목은 오늘 현재가로 계산한 <b>장중 잠정치</b>입니다(종가 칸에 포함, 시가·고가는 장 마감 뒤 채움). 18시 이후 확정.</div>' : ""}
       <div class="sub" style="margin-top:6px">${esc(S.score.updated || "")} 기준 · Yahoo 일봉 · 날짜당 패턴별 대금 상위 15종목, 종배는 15:20 기준 후보·조건별 묶음. 건수가 적을 때는 참고만 하세요.</div></div>
       <details class="card" style="margin-top:10px"><summary>최근 기록</summary>${recent || '<div class="mu">없음</div>'}</details>`;
   }
