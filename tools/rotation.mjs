@@ -23,7 +23,7 @@ try {
   const r = await fetch("https://kind.krx.co.kr/corpgeneral/corpList.do?method=download&searchType=13", UA);
   const html = new TextDecoder("euc-kr").decode(await r.arrayBuffer());
   for (const tr of html.split(/<tr/i).slice(1)) {
-    const td = [...tr.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)].map((m) => m[1].replace(/<[^>]+>/g, "").trim());
+    const td = [...tr.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)].map((m) => m[1].replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&nbsp;/g, " ").trim());
     const code = td.find((x) => /^\d{6}$/.test(x)), mk = td.find((x) => /유가|코스닥|코넥스/.test(x));
     if (code && td[0] && !/코넥스/.test(mk || "")) CODE[td[0]] = [code, /코스닥/.test(mk || "") ? "KQ" : mk ? "KS" : null];
   }
@@ -38,6 +38,8 @@ for (const D of [lt?.date].filter(Boolean)) {
 for (const [n, v] of Object.entries(prev.codes || {})) if (!CODE[n]) CODE[n] = v;
 
 if (process.argv.includes("--names")) {
+  const BYC = Object.fromEntries(Object.entries(CODE).map(([n, v]) => [v[0], n]));
+  for (const c of (process.env.CODES || "").split(",").filter(Boolean)) console.log("CODE", c, "→", BYC[c] || "(KRX 목록에 없음)");
   const norm = (x) => x.replace(/[\s()㈜·.-]/g, "").toUpperCase(), K = Object.keys(CODE);
   for (const n of Object.keys(TH).filter((n) => !CODE[n])) {
     const a = norm(n), c = K.filter((k) => { const b = norm(k); return b.includes(a) || a.includes(b) && b.length >= 2 || b.slice(0, 3) === a.slice(0, 3); }).slice(0, 8);

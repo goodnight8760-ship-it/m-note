@@ -8,6 +8,10 @@ on:
         description: "못 찾은 종목명 후보만 출력"
         type: boolean
         default: false
+      codes:
+        description: "확인할 종목코드(쉼표)"
+        type: string
+        default: ""
 permissions:
   contents: write
 concurrency:
@@ -26,3 +30,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
+          CODES: ${{ inputs.codes }}
