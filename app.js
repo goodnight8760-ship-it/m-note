@@ -667,20 +667,23 @@
     return `<div class="card jbc"><h3>오늘 종배 후보 <span class="sub">${esc(J.t)} 기준 · 새 점수 4점↑</span></h3>
       ${S.ref.r ? "" : '<div class="mu" style="margin-bottom:6px">아침 기준값(ref-data)을 아직 못 받아 코스닥·대금 배수·과열을 빼고 계산했습니다.</div>'}
       ${rows || '<div class="mu" style="padding:8px 0">조건에 맞는 종목이 없습니다</div>'}
-      ${J.upper.length ? `<div class="sub" style="margin-top:6px">상한가 ${J.upper.length}종목(${J.upper.slice(0, 5).map((x) => esc(x.name)).join(", ")}${J.upper.length > 5 ? " 등" : ""})은 종배에서 뺐습니다. 급등은 뉴스·재료를 보고 판단하세요.</div>` : ""}
-      <div class="sub" style="margin-top:6px">점수(전 종목 2개월 일봉 역추적으로 정함): 코스닥 +2 · 대금 20일 평균의 3~10배 +2 · 등락 5~20% +1 · 종가가 당일 범위 80% 아래 +1 · 윗꼬리 40%↑ +1 / 고가 마감 −2 · 대금 10배↑ −2 · 과열(20일선 +30%↑ 또는 5일 +30%↑) −2. 대상 = 대금 30억↑, +2%~상한가 미만. 회색 꼬리표는 점수에 넣지 않은 참고 정보. 백테스트에서 4점↑은 다음날 종가 평균 +0.4%, 장중 +3% 도달 56%였습니다(전체 평균 −0.3%, 46%). 추천이 아니라 조건 검색 결과입니다.</div></div>`;
+      ${J.upper.length ? `<div class="sub" style="margin-top:6px">상한가 ${J.upper.length}종목(${J.upper.slice(0, 5).map((x) => esc(x.name)).join(", ")}${J.upper.length > 5 ? " 등" : ""})은 종배 제외(급등은 뉴스 보고 판단).</div>` : ""}
+      <div class="sub" style="margin-top:6px">4점↑만 표시 · <b style="color:var(--up)">빨간 꼬리표</b>가 붙은 종목은 피하기 · 다음날 오전에 오르면 팔고 11시 전 정리. 회색 꼬리표는 참고만(점수 미반영). 점수 기준은 아래 검증 자료에.</div></div>`;
   }
   function pattern() {
     if (!snaps().length) return noData();
     const sn = snaps(), i = S.follow ? sn.length - 1 : Math.min(S.tIdx ?? sn.length - 1, sn.length - 1), t = sn[i].t, P = Radar.patterns(sn, t);
+    setTimeout(() => { const d = document.getElementById("vx"); if (d) d.ontoggle = () => { S.vOpen = d.open; }; });
     return `<div class="sh rdh"><div><small>MONEY FLOW PATTERN</small><h2>${fmtD(S.day.date)} 수급 패턴</h2></div></div>
+      ${jbCard()}
       <div class="tl"><input type="range" id="tr" min="0" max="${sn.length - 1}" value="${i}" aria-label="시각"><span class="t" id="tl">${esc(t)}</span>${S.follow ? '<span class="pill hot">실시간</span>' : '<span class="pill">다시보기</span>'}</div>
       ${sn[0].t > "09:10" ? `<div class="card" style="background:var(--hl);margin-bottom:10px">오늘 수집이 <b>${esc(sn[0].t)}</b>부터라 오전 기록이 없습니다. 수급 패턴은 장 시작(09:00)부터 쌓인 기록으로 판정하므로 오늘은 나오지 않을 수 있습니다. 내일은 장 시작 전에 수집기를 켜 두세요.</div>` : ""}
       <p class="desc">${S.day.fi ? `외인·기관 = 키움 장중 집계(${esc(S.day.fiT || "")} 기준, 기관은 잠정치). ` : ""}선 = 누적 순유입 추정(억). 세로선 = 10:30 · 13:00 · 14:50. 2·3번은 15:00 이후, 4번은 오후 기록이 10개 이상 쌓여야 판정합니다.</p>
-      ${jbCard()}
       <div class="grid">${[1, 2, 3, 4].map((k) => `<div class="card"><h3>${k}. ${Radar.NAMES[k]} <span class="pill ok">${P[k].length}</span></h3><div class="sub">${DESC[k]}</div>
         ${P[k].slice(0, 12).map((x) => `<div class="pt"><span>${nlink(x.code, x.name)} ${pct(x.rate)}</span><span class="mu num">${won(x.amt)}</span>${fiLine(x.code)}${curve(x.curve)}</div>`).join("") || '<div class="mu" style="padding:10px 0">해당 없음</div>'}</div>`).join("")}</div>
-      ${jbResult()}${jbStats()}${simCard()}${scoreCard()}`;
+      <details class="card vx" id="vx"${S.vOpen ? " open" : ""}><summary>검증 자료 <span class="mu" style="font-weight:400">어제 후보 성적 · 조건별 승률 · 매도 시뮬레이션 · 성적표 (2~3주 쌓인 뒤에 보면 됩니다)</span></summary>
+        <div class="jbx"><b>새 종배 점수</b> (전 종목 2개월 일봉 역추적): 코스닥 +2 · 대금 20일 평균의 3~10배 +2 · 등락 5~20% +1 · 종가가 당일 범위 80% 아래 +1 · 윗꼬리 40%↑ +1 / 고가 마감 −2 · 대금 10배↑ −2 · 과열(20일선 +30%↑ 또는 5일 +30%↑) −2. 대상 = 대금 30억↑, +2%~상한가 미만. 백테스트에서 4점↑은 다음날 종가 평균 +0.4%(비용 전), 장중 +3% 도달 56%(전체 평균 −0.3%, 46%). 같은 데이터로 고르고 시험해서 실제로는 더 약할 수 있습니다.</div>
+        ${jbResult()}${jbStats()}${simCard()}${scoreCard()}</details>`;
   }
   const ret = (a, b) => a && b ? (b / a - 1) * 100 : null;
   const avg = (v) => (v = v.filter((x) => x != null)).length ? v.reduce((a, b) => a + b, 0) / v.length : null;
