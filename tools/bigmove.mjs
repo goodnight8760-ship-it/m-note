@@ -4,8 +4,11 @@ import { pushFiles, kstStr } from "./lib.mjs";
 
 const UA = { headers: { "User-Agent": "Mozilla/5.0" } };
 const day = (ts) => new Date((ts + 9 * 3600) * 1000).toISOString().slice(0, 10);
-const r = await fetch("https://kind.krx.co.kr/corpgeneral/corpList.do?method=download&searchType=13", UA);
-const html = new TextDecoder("euc-kr").decode(await r.arrayBuffer());
+let html = "";
+for (let i = 0; i < 4 && html.length < 10000; i++) {
+  try { const r = await fetch("https://kind.krx.co.kr/corpgeneral/corpList.do?method=download&searchType=13", UA); html = new TextDecoder("euc-kr").decode(await r.arrayBuffer()); console.log("KRX 응답", r.status, html.length); } catch (e) { console.log("KRX 실패", e.message); }
+  if (html.length < 10000) await new Promise((r) => setTimeout(r, 5000));
+}
 const L = [];
 for (const tr of html.split(/<tr/i).slice(1)) {
   const td = [...tr.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)].map((m) => m[1].replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").trim());
@@ -13,6 +16,7 @@ for (const tr of html.split(/<tr/i).slice(1)) {
   if (code && !/코넥스/.test(mk) && !/스팩|리츠|ETN/.test(td[0])) L.push([td[0], code, /코스닥/.test(mk) ? "KQ" : "KS"]);
 }
 console.log("종목", L.length);
+if (!L.length) { console.log(html.slice(0, 500)); process.exit(1); }
 const S = [];
 const q = [...L];
 await Promise.all(Array.from({ length: 8 }, async () => {
@@ -78,7 +82,7 @@ console.log("\n■ 조합");
 out.combos = C.map(([nm, f]) => { const s = stat(rows.filter(f)); console.log(`  ${nm.padEnd(40)} 표본 ${s.n}  +15% ${s.k}건 ${s.p.toFixed(2)}% (${s.lift.toFixed(1)}배) 장중+10% ${s.h.toFixed(1)}% 평균 ${s.avg.toFixed(2)}%`); return [nm, s]; });
 // 다음날 +15% 종목들의 전날 모습 요약
 const W = rows.filter((x) => x.nret >= 15);
-const q3 = (a) => { a = a.slice().sort((x, y) => x - y); return [a[Math.floor(a.length * .25)], a[Math.floor(a.length * .5)], a[Math.floor(a.length * .75)]].map((v) => +v.toFixed(1)); };
+const q3 = (a) => { if (!a.length) return []; a = a.slice().sort((x, y) => x - y); return [a[Math.floor(a.length * .25)], a[Math.floor(a.length * .5)], a[Math.floor(a.length * .75)]].map((v) => +v.toFixed(1)); };
 out.winners = { n: W.length, rate: q3(W.map((x) => x.rate)), amt: q3(W.map((x) => x.amt)), vr: q3(W.map((x) => x.vr || 0)), kq: W.filter((x) => x.mk === "KQ").length, amt100: W.filter((x) => x.amt >= 100 && x.rate >= 2).length };
 console.log("\n■ 다음날 +15% 종목의 전날(25%·중앙·75%)", JSON.stringify(out.winners));
 console.log("최근 사례:", W.sort((a, b) => b.d.localeCompare(a.d)).slice(0, 25).map((x) => `${x.d} ${x.name}(전날 ${x.rate.toFixed(1)}%, ${Math.round(x.amt)}억, 거래량 ${x.vr?.toFixed(1)}배 → ${x.nret.toFixed(1)}%)`).join(" | "));
