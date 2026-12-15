@@ -484,6 +484,41 @@
         <div class="sub" style="margin-top:8px">오르며 거래된 대금은 유입, 내리며 거래된 대금은 이탈로 센 추정치입니다. 실제로 A테마를 판 돈이 B테마로 갔는지는 알 수 없습니다.</div>
       </div>`;
   }
+  // ══ 일별 테마 순환(12월~, rotation-data) ══
+  function dayRotation() {
+    once("rot", "rotation-data", "rotation.json", { days: {} });
+    const D0 = Object.entries(S.rot?.days || {}).sort((a, b) => a[0].localeCompare(b[0]));
+    const head = `<div class="sh rdh" style="margin-top:30px"><div><small>DAILY ROTATION</small><h2>일별 테마 순환</h2></div><span class="r mu" style="font-size:12px">장 마감 기준 · 테마 안 거래대금 가중 등락률</span></div>`;
+    if (!D0.length) return head + '<div class="card mu">일별 테마 기록을 불러오는 중이거나 아직 없습니다. 매일 장 마감 뒤(15:45·18:15) 갱신됩니다.</div>';
+    // 기간 전체 대금 순으로 테마 색 고정 → 날짜가 바뀌어도 같은 테마는 같은 색
+    const tot = new Map(); for (const [, d] of D0) for (const t of d.th) tot.set(t[0], (tot.get(t[0]) || 0) + t[1]);
+    const ord = [...tot].sort((a, b) => b[1] - a[1]).map((x) => x[0]);
+    const tc = (nm) => { const i = ord.indexOf(nm); return i < PAL.length ? PAL[i] : `hsl(${(i * 47) % 360} 45% 50%)`; };
+    const ok = (t) => t[1] >= 300 && t[4] >= 3; // 대금 300억↑ · 3종목↑ 테마만 강약 비교
+    const strong = (d) => d.th.filter(ok).sort((a, b) => b[2] - a[2]);
+    const chip = (t) => `<span class="rt" style="--c:${tc(t[0])}"><i></i>${esc(t[0])} ${pct(t[2], 1)}</span>`;
+    const ixs = (d) => d.idx?.k ? `<span class="ix ${d.idx.k[1] >= 1 ? "u" : d.idx.k[1] <= -1 ? "d" : ""}">코스피 ${pct(d.idx.k[1], 1)} · 코스닥 ${pct(d.idx.q?.[1], 1)}</span>` : "";
+    setTimeout(() => document.querySelectorAll("[data-rotd]").forEach((b) => b.onclick = () => { S.rotD = S.rotD === b.dataset.rotd ? null : b.dataset.rotd; render(); }));
+    const days = D0.slice().reverse().slice(0, 20).map(([D, d]) => {
+      const L = strong(d), open = S.rotD === D;
+      const det = open ? `<div class="rdet">${L.slice(0, 5).map((t) => `<div class="rdt"><b style="color:${tc(t[0])}">${esc(t[0])}</b> <span class="mu">${pct(t[2], 1)} · 상승 ${t[3]}/${t[4]} · ${won(t[1])}</span><div>${t[5].slice(0, 5).map((x) => `${nlink(x[0], x[1])} ${pct(x[2], 1)}`).join(" · ")}</div></div>`).join("")}
+        ${L.length > 5 ? `<div class="rdt"><b class="mu">약세</b> ${L.slice(-3).reverse().map((t) => `${esc(t[0])} ${pct(t[2], 1)}`).join(" · ")}</div>` : ""}</div>` : "";
+      return `<div class="rday${open ? " on" : ""}" data-rotd="${D}"><div class="rdh2"><b>${fmtD(D)}</b>${ixs(d)}${(S.rot.updated || "").slice(0, 10) === D && (S.rot.updated || "").slice(11) < "18:00" ? `<span class="pill">${esc(S.rot.updated.slice(11))} 잠정</span>` : ""}<span class="r mu">${open ? "접기" : "종목 보기"}</span></div><div class="rchips">${L.slice(0, 5).map(chip).join("")}${L.length > 5 ? `<span class="mu" style="font-size:12px;align-self:center">약세 ${L.slice(-2).reverse().map((t) => `${esc(t[0])} ${pct(t[2], 1)}`).join(", ")}</span>` : ""}</div>${det}</div>`;
+    }).join("");
+    // 국면별: 코스피 +1%↑ 상승일 / −1%↓ 하락일에 테마 평균 등락
+    const ph = (f) => { const ds = D0.filter(([, d]) => d.idx?.k && f(d.idx.k[1])), m = new Map(); for (const [, d] of ds) for (const t of d.th.filter(ok)) (m.get(t[0]) || m.set(t[0], []).get(t[0])).push(t[2]); return { n: ds.length, L: [...m].filter(([, v]) => v.length >= Math.max(1, Math.ceil(ds.length / 2))).map(([k, v]) => [k, v.reduce((a, b) => a + b, 0) / v.length]).sort((a, b) => b[1] - a[1]) }; };
+    const up = ph((r) => r >= 1), dn = ph((r) => r <= -1);
+    const phCard = (nm, P) => `<div class="card"><h3>${nm} <span class="mu" style="font-weight:400">${P.n}일</span></h3>${P.n ? `<div class="mu" style="font-size:12px;margin:4px 0">강한 테마</div>${P.L.slice(0, 5).map(([k, v]) => `<div class="row"><span class="rt" style="--c:${tc(k)}"><i></i>${esc(k)}</span><span class="r">${pct(v, 1)}</span></div>`).join("")}<div class="mu" style="font-size:12px;margin:8px 0 4px">약한 테마</div>${P.L.slice(-4).reverse().map(([k, v]) => `<div class="row"><span class="rt" style="--c:${tc(k)}"><i></i>${esc(k)}</span><span class="r">${pct(v, 1)}</span></div>`).join("")}` : '<div class="mu">해당하는 날이 아직 없습니다</div>'}</div>`;
+    // 한눈에: 테마 × 날짜 (최근 12거래일)
+    const cols = D0.slice(-12), rows = ord.filter((nm) => cols.some(([, d]) => d.th.some((t) => t[0] === nm && ok(t)))).slice(0, 14);
+    const cell = (v) => v == null ? '<td class="hc"></td>' : `<td class="hc" style="background:${v > 0 ? `rgba(229,57,53,${Math.min(.85, v / 12 + .08)})` : `rgba(30,111,230,${Math.min(.85, -v / 12 + .08)})`};color:${Math.abs(v) > 6 ? "#fff" : "inherit"}">${v > 0 ? "+" : ""}${v.toFixed(0)}</td>`;
+    const grid = `<div style="overflow-x:auto"><table class="hm2"><tr><td></td>${cols.map(([D, d]) => `<td class="hd2 ${d.idx?.k?.[1] >= 1 ? "up" : d.idx?.k?.[1] <= -1 ? "dn" : ""}">${+D.slice(8)}<br><small>${d.idx?.k ? (d.idx.k[1] > 0 ? "+" : "") + d.idx.k[1].toFixed(1) : ""}</small></td>`).join("")}</tr>
+      ${rows.map((nm) => `<tr><td class="hn"><i style="background:${tc(nm)}"></i>${esc(nm)}</td>${cols.map(([, d]) => { const t = d.th.find((x) => x[0] === nm); return cell(t && ok(t) ? t[2] : null); }).join("")}</tr>`).join("")}</table></div>`;
+    return head + `<div class="card rlist">${days}</div>
+      <div class="g2" style="margin-top:12px">${phCard("코스피 +1% 이상 오른 날", up)}${phCard("코스피 −1% 이상 빠진 날", dn)}</div>
+      <details class="card" style="margin-top:12px" open><summary>테마 × 날짜 한눈에 <span class="mu" style="font-weight:400">빨강 상승 · 파랑 하락 · 날짜 아래는 코스피 등락</span></summary>${grid}</details>
+      <p class="desc">자체 테마표 종목을 Yahoo 일봉으로 집계(대금 300억·3종목 이상 테마만 비교). 같은 테마는 날짜가 바뀌어도 같은 색입니다. 날짜를 누르면 그날 테마 안에서 오른 종목이 나옵니다.</p>`;
+  }
   function radar() {
     once("news", "news-data", "news.json", { themes: [] });
     once("hist", "history-data", "history.json", { days: {} });
@@ -532,6 +567,7 @@
       <div class="lgd" style="margin-bottom:14px">${R.themes.slice(0, 6).map((g) => `<span><i style="background:${col.get(g.name)}"></i><b style="color:var(--tx)">${esc(g.name)}</b> ${(g.sum / tot * 100).toFixed(0)}%</span>`).join("")}</div>
       <div class="tgrid">${TH.map(card).join("") || '<div class="empty">2% 넘게 오른 테마가 아직 없습니다</div>'}</div>
       ${rotationView(t)}
+      ${dayRotation()}
       <div class="g2" style="margin-top:6px">
         <div><div class="sh"><h2>레이더 알림</h2><span class="r">${A.length}건</span></div><div class="card">${alertList(A, 12)}</div></div>
         <div>${R.pmIn.length ? `<div class="sh"><h2>오후 유입</h2><span class="r">14:00 이후 대금 ${Radar.C.PM_IN}억↑</span></div><div class="card">${R.pmIn.slice(0, 10).map((x) => `<div class="row">${nlink(x.code, x.name)}${newsIcon(x.name)}<span class="r">${pct(x.rate)}<span class="num">+${won(x.aft)}</span></span></div>`).join("")}</div>` : ""}
