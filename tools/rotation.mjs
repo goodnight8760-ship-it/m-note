@@ -37,6 +37,14 @@ for (const D of [lt?.date].filter(Boolean)) {
 }
 for (const [n, v] of Object.entries(prev.codes || {})) if (!CODE[n]) CODE[n] = v;
 
+if (process.argv.includes("--names")) {
+  const norm = (x) => x.replace(/[\s()㈜·.-]/g, "").toUpperCase(), K = Object.keys(CODE);
+  for (const n of Object.keys(TH).filter((n) => !CODE[n])) {
+    const a = norm(n), c = K.filter((k) => { const b = norm(k); return b.includes(a) || a.includes(b) && b.length >= 2 || b.slice(0, 3) === a.slice(0, 3); }).slice(0, 8);
+    console.log("MISS", n, "|", TH[n], "|", c.map((k) => `${k}(${CODE[k][0]})`).join(", "));
+  }
+  process.exit(0);
+}
 // 3) Yahoo 일봉
 const want = Object.keys(TH).filter((n) => CODE[n]);
 console.log("테마 종목", Object.keys(TH).length, "· 코드 찾음", want.length, "· 못 찾음", Object.keys(TH).filter((n) => !CODE[n]).slice(0, 30).join(","));

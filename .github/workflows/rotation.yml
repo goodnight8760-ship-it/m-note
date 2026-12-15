@@ -3,6 +3,11 @@ on:
   schedule:
     - cron: "20 9 * * 1-5"
   workflow_dispatch:
+    inputs:
+      names:
+        description: "못 찾은 종목명 후보만 출력"
+        type: boolean
+        default: false
 permissions:
   contents: write
 concurrency:
@@ -17,7 +22,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: node tools/rotation.mjs
+      - run: node tools/rotation.mjs ${{ inputs.names && '--names' || '' }}
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
