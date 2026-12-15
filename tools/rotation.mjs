@@ -36,6 +36,9 @@ for (const D of [lt?.date].filter(Boolean)) {
   for (const x of dy?.snaps || []) for (const r of x.s.concat(x.up || [])) if (!CODE[r[1]]) CODE[r[1]] = [r[0], null];
 }
 for (const [n, v] of Object.entries(prev.codes || {})) if (!CODE[n]) CODE[n] = v;
+// 키움 약칭·영문 표기와 KRX 정식명이 다른 종목(코드로 직접 연결)
+const ALIAS = { 금호석유: "011780", 계룡건설: "013580", 한국석유: "004090", 삼화전자: "011230", 현대엘리베이: "017800", "KT&G": "033780", KCC: "002380", SK바이오팜: "326030" };
+for (const [n, c] of Object.entries(ALIAS)) if (!CODE[n]) CODE[n] = [c, null];
 
 if (process.argv.includes("--names")) {
   const BYC = Object.fromEntries(Object.entries(CODE).map(([n, v]) => [v[0], n]));
