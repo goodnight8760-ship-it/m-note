@@ -106,6 +106,16 @@ out.combos = C.map(([nm, f]) => { const s = stat(rows.filter(f)); console.log(` 
   ];
   out.jb = { all, groups: F.map(([g, B]) => [g, B.map(([nm, f]) => [nm, st(U.filter(f))])]) };
   for (const [g, B] of out.jb.groups) { console.log(" ▶", g); for (const [nm, v] of B) if (v) console.log(`    ${nm.padEnd(14)} n=${String(v.n).padStart(5)} 평균 ${v.avg.toFixed(2).padStart(6)}% 승 ${v.win}% 장중+3% ${v.h3}% 시가 ${v.o}% 고가 ${v.hi}%`); }
+  // 새 종배 점수(일봉으로 계산 가능한 부분) 백테스트
+  const SC = (x) => (x.mk === "KQ" ? 2 : 0) + (x.vr >= 3 && x.vr < 10 ? 2 : 0) + (x.rate >= 5 && x.rate < 20 ? 1 : 0) + (x.pos < 0.8 ? 1 : 0) + (x.wick >= 0.4 ? 1 : 0)
+    - (x.pos >= 0.97 ? 2 : 0) - (x.vr >= 10 ? 2 : 0) - (x.gap20 >= 30 || x.r5 >= 30 ? 2 : 0);
+  out.jb.score = [];
+  console.log(" ▶ 새 점수별");
+  for (let k = -6; k <= 7; k++) { const v = st(U.filter((x) => SC(x) === k)); if (v) { out.jb.score.push([k, v]); console.log(`    ${String(k).padStart(2)}점 n=${String(v.n).padStart(5)} 평균 ${v.avg.toFixed(2).padStart(6)}% 승 ${v.win}% 장중+3% ${v.h3}% 시가 ${v.o}% 고가 ${v.hi}%`); } }
+  for (const t of [3, 4, 5, 6]) { const v = st(U.filter((x) => SC(x) >= t)); console.log(`    ${t}점 이상 n=${v.n} 평균 ${v.avg}% 승 ${v.win}% 장중+3% ${v.h3}% 시가 ${v.o}% 고가 ${v.hi}%`); }
+  // 기간 앞/뒤 절반 따로(우연 확인)
+  const ds = [...new Set(U.map((x) => x.d))].sort(), mid = ds[Math.floor(ds.length / 2)];
+  for (const [nm, f] of [["앞 절반", (x) => x.d < mid], ["뒤 절반", (x) => x.d >= mid]]) { const a = st(U.filter(f)), b = st(U.filter((x) => f(x) && SC(x) >= 5)); console.log(`    ${nm}: 전체 평균 ${a.avg}% 장중+3% ${a.h3}% | 5점↑ n=${b.n} 평균 ${b.avg}% 장중+3% ${b.h3}%`); }
   // 날짜별로 시장 영향 빼기: 그날 대상 평균 대비 초과
   const byD = new Map(); for (const x of U) (byD.get(x.d) || byD.set(x.d, []).get(x.d)).push(x);
   const dm = new Map([...byD].map(([d, A]) => [d, A.reduce((s, x) => s + x.nret, 0) / A.length]));
