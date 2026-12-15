@@ -740,7 +740,7 @@
   // 종배 매도 규칙 시뮬레이션(scores.sim): 종가 매수 → 다음날 오전 1분봉으로 규칙별 결과
   function simCard() {
     if (!S.score) return "";
-    const head = `<div class="sh"><h2>매도 규칙 시뮬레이션</h2><span class="sub">종배일 종가에 사서 다음날 오전에 이 규칙으로 팔았다면 · 비용 0.2% 차감</span></div>`;
+    const head = `<div class="sh"><h2>매도 규칙 시뮬레이션</h2><span class="sub">종배일 종가에 사서 다음날 오전에 이 규칙으로 팔았다면 · 비용 0.2% 차감 · 맨 아래 묶음은 트레일링 스톱(오르는 동안 들고 가다 꺾이면 매도)</span></div>`;
     const M = S.score.sim;
     if (!M?.days?.length) return head + '<div class="card mu">PC 수집기가 매일 11:05에 전날 종배 후보의 오전 1분봉을 저장하고, 장 마감 채점 때 규칙별 결과를 계산합니다. 내일부터 쌓입니다(수집기 재시작 필요). 규칙끼리 비교하려면 2~3주는 모여야 합니다.</div>';
     const set = S.simSet || "jb", L = M[set] || [];
@@ -748,7 +748,7 @@
     const best = Math.max(...L.filter((r) => r.n).map((r) => r.avg));
     return head + `<div class="card"><div style="margin-bottom:8px"><span class="seg"><button data-sims="jb" class="${set === "jb" ? "on" : ""}">종배 후보(3점↑)</button><button data-sims="all" class="${set === "all" ? "on" : ""}">모든 묶음</button></span></div>
       <table><tr><td class="mu">매도 규칙</td><td class="r mu">건수</td><td class="r mu">승률</td><td class="r mu">평균</td><td class="r mu">누적</td><td class="r mu">최악</td></tr>
-      ${L.map((r) => `<tr class="${r.n < 10 ? "mu" : ""} ${r.key === "tp2sl2" ? "sep" : ""}"><td>${r.avg === best && r.n ? "★ " : ""}${esc(r.name)}</td><td class="r">${r.n}</td><td class="r">${r.win == null ? "-" : r.win.toFixed(0) + "%"}</td><td class="r">${pct(r.avg)}</td><td class="r">${pct(r.tot, 1)}</td><td class="r">${pct(r.worst, 1)}</td></tr>`).join("")}</table>
+      ${L.map((r) => `<tr class="${r.n < 10 ? "mu" : ""} ${r.key === "tp2sl2" || r.key === "tr2" ? "sep" : ""}"><td>${r.avg === best && r.n ? "★ " : ""}${esc(r.name)}</td><td class="r">${r.n}</td><td class="r">${r.win == null ? "-" : r.win.toFixed(0) + "%"}</td><td class="r">${pct(r.avg)}</td><td class="r">${pct(r.tot, 1)}</td><td class="r">${pct(r.worst, 1)}</td></tr>`).join("")}</table>
       <div class="sub" style="margin-top:6px">${M.days.length}일 · 같은 1분 안에 익절가와 손절가를 둘 다 건드리면 손절로 계산(보수적). 시가가 이미 익절·손절선 밖이면 시가 체결. 누적은 매번 같은 금액을 샀다고 보고 수익률을 더한 값. 회색은 10건 미만.</div></div>`;
   }
   function scoreCard() {
