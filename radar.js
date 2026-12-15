@@ -169,16 +169,26 @@
   }
 
   /* ── 종배(종가 배팅) 후보 ─────────────────────────────
-   * t(기본 15:20) 기준. 대상 = 거래대금 100억↑, +2%↑, ETF 제외.
-   * 점수: 수급패턴 1번 +2, 4번 +2, 외인·기관 동반 순매수 +2, 고가 대비 −1% 이내 +1, 주도테마(상위 5) 대장 +1. 3점↑이 후보.
-   * 외인·기관은 day.fi(수집기가 5분마다 덮어씀 → 장중엔 그 시각, 마감 뒤엔 마감 값). */
-  const JB = { MIN_AMT: 100, MIN_RATE: 2, NEAR: 0.99, PASS: 3, MAX: 12 };
+   * t(기본 15:20) 기준. 대상 = 거래대금 30억↑, +2% ~ +29.5% 미만(상한가 제외), ETF 제외.
+   * 점수(전 종목 약 2개월 일봉 역추적으로 정함, 2026-12 v2):
+   *   코스닥 +2 · 대금 20일 평균의 3~10배 +2 · 등락 5~20% +1 · 종가가 당일 범위 80% 아래 +1 · 윗꼬리 40%↑ +1
+   *   고가 마감(97%↑) −2 · 대금 10배↑ −2 · 과열(20일선 +30%↑ 또는 5일 +30%↑) −2.  4점↑이 후보.
+   * 대금 배수·20일선·5일 상승률은 opt.ref(ref-data, 매일 아침 전 종목 일봉으로 만든 기준값)가 있어야 계산.
+   * 외인·기관 동반·패턴1·4·테마 대장은 점수에 넣지 않고 표시만(아직 검증 전 → 성적표에서 따로 채점).
+   * old = 이전 방식 점수(패턴1 +2, 패턴4 +2, 동반 +2, 고가 근처 +1, 대장 +1; 대금 100억↑) — 비교용 묶음 jbO. */
+  const JB = { MIN_AMT: 30, MIN_RATE: 2, MAX_RATE: 29.5, PASS: 4, MAX: 12, OLD: { MIN_AMT: 100, NEAR: 0.99, PASS: 3 } };
+  function jbScore(x) {
+    const f = { kq: x.mk === "KQ", vr: x.vr != null && x.vr >= 3 && x.vr < 10, mid: x.rate >= 5 && x.rate < 20, low: x.pos < 0.8, wick: x.wick >= 0.4,
+      hiC: x.pos >= 0.97, vr10: x.vr != null && x.vr >= 10, hot: (x.gap20 != null && x.gap20 >= 30) || (x.r5 != null && x.r5 >= 30) };
+    return { f, score: (f.kq ? 2 : 0) + (f.vr ? 2 : 0) + (f.mid ? 1 : 0) + (f.low ? 1 : 0) + (f.wick ? 1 : 0) - (f.hiC ? 2 : 0) - (f.vr10 ? 2 : 0) - (f.hot ? 2 : 0) };
+  }
   function jongbae(day, themeMap, opt = {}) {
     const snaps = (day.snaps || []).slice().sort((a, b) => a.t.localeCompare(b.t));
     if (!snaps.length) return null;
     const t = opt.t && opt.t < snaps[snaps.length - 1].t ? opt.t : snaps[snaps.length - 1].t;
     const R = build(day, themeMap, { t });
     if (!R) return null;
+    const ref = opt.ref || null;
     const P1 = new Set(R.patterns[1].map((x) => x.code)), P4 = new Set(R.patterns[4].map((x) => x.code));
     const lead = new Set(R.themes.slice(0, 5).map((g) => g.stocks[0]?.code).filter(Boolean));
     const thOf = new Map(); for (const g of R.themes) for (const x of g.stocks) thOf.set(x.code, g.name);
@@ -186,14 +196,23 @@
     for (const st of series(snaps, toMin(t)).values()) {
       const p = st.pts, last = p[p.length - 1];
       if (!last || ETF.test(st.name) || last.amt < JB.MIN_AMT || last.rate < JB.MIN_RATE) continue;
-      const hi = Math.max(...p.map((x) => x.price)), f = fi[st.code];
-      const fl = { p1: P1.has(st.code), p4: P4.has(st.code), both: !!(f && f[2] > 0 && f[5] > 0), near: last.price >= hi * JB.NEAR, lead: lead.has(st.code) };
-      const score = (fl.p1 ? 2 : 0) + (fl.p4 ? 2 : 0) + (fl.both ? 2 : 0) + (fl.near ? 1 : 0) + (fl.lead ? 1 : 0);
-      uni.push({ code: st.code, name: st.name, rate: last.rate, amt: last.amt, hiGap: (last.price / hi - 1) * 100, score, f: fl, th: thOf.get(st.code) || null, fnet: f ? f[6] : null, onet: f ? f[7] : null });
+      const px = p.map((x) => x.price).filter(Boolean), hi = Math.max(...px), lo = Math.min(...px), c = last.price;
+      const op = (p.find((x) => x.price) || p[0]).price, f = fi[st.code];
+      const rf = ref?.[st.code], x = {
+        rate: last.rate, mk: rf?.[0] || null, vr: rf && rf[1] > 0 ? last.amt / rf[1] : null,
+        pos: hi > lo ? (c - lo) / (hi - lo) : 0.5, wick: hi > lo ? (hi - Math.max(op, c)) / (hi - lo) : 0,
+        gap20: rf ? (c / ((rf[2] + c) / 20) - 1) * 100 : null, r5: rf && rf[3] ? (c / rf[3] - 1) * 100 : null };
+      const info = { p1: P1.has(st.code), p4: P4.has(st.code), both: !!(f && f[2] > 0 && f[5] > 0), near: c >= hi * JB.OLD.NEAR, lead: lead.has(st.code) };
+      const old = last.amt >= JB.OLD.MIN_AMT ? (info.p1 ? 2 : 0) + (info.p4 ? 2 : 0) + (info.both ? 2 : 0) + (info.near ? 1 : 0) + (info.lead ? 1 : 0) : null;
+      const S = jbScore(x);
+      uni.push({ code: st.code, name: st.name, rate: last.rate, amt: last.amt, hiGap: (c / hi - 1) * 100, score: S.score, old, x, f: { ...S.f, ...info },
+        upper: last.rate >= JB.MAX_RATE, th: thOf.get(st.code) || null, fnet: f ? f[6] : null, onet: f ? f[7] : null });
     }
-    const byAmt = (a, b) => b.amt - a.amt;
-    const cand = uni.filter((x) => x.score >= JB.PASS).sort((a, b) => b.score - a.score || byAmt(a, b)).slice(0, JB.MAX);
-    return { t, cand, groups: { jb: cand, jbB: uni.filter((x) => x.f.both).sort(byAmt).slice(0, 15), jbN: uni.filter((x) => x.f.near && x.rate >= 3).sort(byAmt).slice(0, 15), jbL: uni.filter((x) => x.f.lead) } };
+    const byAmt = (a, b) => b.amt - a.amt, ok = uni.filter((x) => !x.upper);
+    const cand = ok.filter((x) => x.score >= JB.PASS).sort((a, b) => b.score - a.score || byAmt(a, b)).slice(0, JB.MAX);
+    const jbO = uni.filter((x) => x.old >= JB.OLD.PASS).sort((a, b) => b.old - a.old || byAmt(a, b)).slice(0, JB.MAX).map((x) => ({ ...x, score: x.old, sc2: x.score }));
+    return { t, cand, hasRef: !!ref, upper: uni.filter((x) => x.upper).sort(byAmt),
+      groups: { jb: cand, jbB: ok.filter((x) => x.f.both && x.amt >= 100).sort(byAmt).slice(0, 15), jbL: ok.filter((x) => x.f.lead), jbO } };
   }
   function minToT(m) { return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"); }
 
@@ -324,5 +343,5 @@
     return out;
   }
 
-  G.Radar = { alerts, build, patterns, judge, series, fixMap, setOwn, themeOf, rotation, jongbae, JB, own: () => OWN, NAMES, C, P, toMin, minToT };
+  G.Radar = { alerts, build, patterns, judge, series, fixMap, setOwn, themeOf, rotation, jongbae, jbScore, JB, own: () => OWN, NAMES, C, P, toMin, minToT };
 })(typeof window !== "undefined" ? window : globalThis);

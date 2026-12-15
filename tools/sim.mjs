@@ -2,9 +2,10 @@
 // 매수 = 종배일 종가(성적표 r[2]). 다음날 09:00~11:00 1분봉(sim-data/min/날짜.json, PC 수집기가 저장)으로 규칙별 매도가를 계산.
 // 같은 1분 안에 목표가와 손절가를 둘 다 건드리면 손절이 먼저라고 봄(보수적). 왕복 비용 0.2%(세금·수수료) 차감.
 import { readJson } from "./lib.mjs";
+import { jbRows } from "./score.mjs";
 
 export const COST = 0.2;
-const SETS = { jb: ["jb"], all: ["jb", "jbB", "jbN", "jbL"] };
+const SETS = { jb: ["jb"], all: ["jb", "jbB", "jbN", "jbL", "jbO"], old: ["jbO"] };
 // [키, 이름, {tp 목표%, sl 손절%, gap 시가가 이 % 이하면 시가 매도, exit 청산 시각}]
 export const RULES = [
   ["open", "시가 매도", { exit: "0900" }],
@@ -61,14 +62,14 @@ async function listMin() {
 // scores: score.mjs 결과(days[D][k] = [코드,이름,D종가,...]) → scores.sim 채움
 export async function simAll(scores) {
   const files = await listMin();
-  const trades = { jb: [], all: [] };
+  const trades = Object.fromEntries(Object.keys(SETS).map((k) => [k, []]));
   for (const f of files) {
     const M = await readJson("sim-data", `min/${f}`);
     if (!M?.prev || !scores.days?.[M.prev]) continue;
     const d = scores.days[M.prev];
     for (const [set, keys] of Object.entries(SETS)) {
       const seen = new Set();
-      for (const k of keys) for (const row of d[k] || []) {
+      for (const k of keys) for (const row of jbRows(d, k)) {
         if (seen.has(row[0]) || !row[2] || !M.rows[row[0]]) continue;
         seen.add(row[0]);
         const res = Object.fromEntries(RULES.map(([key, , r]) => [key, simOne(row[2], M.rows[row[0]], r)]));
@@ -82,7 +83,7 @@ export async function simAll(scores) {
     return { key, name, n, win: n ? +(w / n * 100).toFixed(1) : null, avg: n ? +(v.reduce((a, b) => a + b, 0) / n).toFixed(2) : null,
       tot: +v.reduce((a, b) => a + b, 0).toFixed(1), worst: n ? +Math.min(...v).toFixed(2) : null };
   });
-  scores.sim = { cost: COST, days: [...new Set(trades.all.map((t) => t.d))].sort(), jb: sum(trades.jb), all: sum(trades.all),
+  scores.sim = { cost: COST, days: [...new Set(trades.all.map((t) => t.d))].sort(), jb: sum(trades.jb), old: sum(trades.old), all: sum(trades.all),
     trades: trades.all.slice(-60).map((t) => [t.d, t.code, t.name, ...RULES.map(([k]) => t.res[k] == null ? null : +t.res[k].toFixed(2))]) };
   console.log("매도 시뮬:", files.length, "일,", trades.all.length, "건");
   return scores;

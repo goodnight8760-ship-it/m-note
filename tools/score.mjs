@@ -18,7 +18,9 @@ async function candles(code, sym) {
   return null;
 }
 
-const KEYS_JB = ["jb", "jbB", "jbN", "jbL"]; // 종배 후보 전체 · 외인기관 동반 · 고가 근처 · 테마 대장
+const KEYS_JB = ["jb", "jbB", "jbN", "jbL", "jbO"]; // 종배 후보 · 외인기관 동반 · 고가 근처(이전) · 테마 대장 · 이전 방식 점수
+// 종배 묶음 읽기: 새 점수(v2) 이전 날짜의 jb 는 이전 방식 점수였으므로 jbO 로 봄
+export const jbRows = (d, k) => d.v === 2 ? d[k] || [] : k === "jb" ? [] : k === "jbO" ? (d.jbO?.length ? d.jbO : d.jb || []) : d[k] || [];
 export async function scoreAll(hist, prev) {
   const out = prev && prev.days ? prev : { days: {} };
   out.sym ||= {};
@@ -32,7 +34,7 @@ export async function scoreAll(hist, prev) {
   const cache = new Map();
   for (const code of new Set(want.map((w) => w[2]))) { cache.set(code, await candles(code, out.sym)); await new Promise((r) => setTimeout(r, 150)); }
   const touched = new Set(want.map((w) => w[0]));
-  for (const D of touched) out.days[D] = { final: true, 1: [], 2: [], 3: [], 4: [], ...Object.fromEntries(KEYS_JB.map((k) => [k, []])) };
+  for (const D of touched) out.days[D] = { final: true, v: hist.days[D].jbv || 1, 1: [], 2: [], 3: [], 4: [], ...Object.fromEntries(KEYS_JB.map((k) => [k, []])) };
   for (const [D, k, code, name] of want) {
     const m = cache.get(code), row = [code, name, null, null, null, null, null, null];
     if (m) {
@@ -54,7 +56,13 @@ export async function scoreAll(hist, prev) {
   for (const D of touched) {
     const F = out.feat[D] ||= {};
     for (const k of KEYS_JB) for (const x of hist.days[D].jb?.[k] || []) {
-      const f = F[x[0]] ||= { rate: x[2], amt: x[3], sc: x[4] ?? null, f: x[5] ?? null, o: x[6] ?? null };
+      const sv = hist.days[D].jbv || 1, e = x[7] || {};
+      const f = F[x[0]] ||= { rate: x[2], amt: x[3], f: x[5] ?? null, o: x[6] ?? null, sv };
+      if (e.sc != null) f.sc ??= e.sc; else if (k === "jbO") f.old ??= x[4]; else f.sc ??= x[4] ?? null;
+      if (e.old != null) f.old ??= e.old;
+      if (sv === 1 && f.old == null) f.old = f.sc;
+      for (const key of ["vr", "pos", "wick", "g20", "r5"]) if (e[key] != null && f[key] == null) f[key] = e[key];
+      if (e.mk) f.mk ||= e.mk;
       const m = cache.get(x[0]);
       if (m && f.ar == null) {
         const ks = [...m.keys()].sort().filter((d) => d <= D);
@@ -64,8 +72,13 @@ export async function scoreAll(hist, prev) {
           const [a5, a20, a60] = [ma(5), ma(20), ma(60)];
           if (a5 && a20 && a60) f.ar = a5 > a20 && a20 > a60 ? "up" : a5 < a20 && a20 < a60 ? "dn" : "mix";
           if (a20) f.ab20 = C[C.length - 1] >= a20;
+          const [o, h, l, c] = m.get(D);
+          if (f.pos == null && h > l) { f.pos = +((c - l) / (h - l)).toFixed(2); f.wick = +((h - Math.max(o, c)) / (h - l)).toFixed(2); }
+          if (f.r5 == null && C.length >= 6) f.r5 = +((C[C.length - 1] / C[C.length - 6] - 1) * 100).toFixed(1);
+          if (f.g20 == null && a20) f.g20 = +((C[C.length - 1] / a20 - 1) * 100).toFixed(1);
+          f.mk ||= out.sym[x[0]] || null;
           const pv = V.slice(-21, -1).filter((v) => v);
-          if (pv.length >= 10 && V[V.length - 1]) f.vr = +(V[V.length - 1] / (pv.reduce((a, b) => a + b, 0) / pv.length)).toFixed(2);
+          if (pv.length >= 10 && V[V.length - 1] && f.vr == null) f.vr = +(V[V.length - 1] / (pv.reduce((a, b) => a + b, 0) / pv.length)).toFixed(2);
         }
       }
     }

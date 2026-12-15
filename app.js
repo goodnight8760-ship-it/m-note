@@ -646,21 +646,29 @@
       <div><div class="sh"><h2>기관</h2><span class="r sub">순${side === "buy" ? "매수" : "매도"} 금액순</span></div><div class="card">${list(O)}</div></div></div>
       <div class="sub" style="margin-top:8px">${esc(S.day.fiT || "")} 기준 · 키움 장중 투자자별 매매(ETF 제외). 외국인은 거래소 집계, 기관은 증권사 잠정 집계라 장 마감 뒤 확정치와 다를 수 있습니다.</div>`;
   }
-  const JBN = { jb: "종배 후보 전체", jbB: "외인·기관 동반 순매수", jbN: "고가 −1% 이내 마감", jbL: "주도테마 대장" };
+  const JBN = { jb: "종배 후보(새 점수 4점↑)", jbB: "외인·기관 동반 순매수", jbN: "고가 −1% 이내 마감(이전 묶음)", jbL: "주도테마 대장", jbO: "이전 방식 점수(3점↑)" };
+  // 새 점수(v2) 이전 날짜의 jb 는 이전 방식 점수 → jbO 로 봄 (tools/score.mjs jbRows 와 같음)
+  const jbRows = (d, k) => d.v === 2 ? d[k] || [] : k === "jb" ? [] : k === "jbO" ? (d.jbO?.length ? d.jbO : d.jb || []) : d[k] || [];
+  const JBS = { jb: "종배", jbB: "동반", jbN: "고가", jbL: "대장", jbO: "이전" };
   const r1 = (v) => Math.abs(v) < 10 ? (+v).toFixed(1) : Math.round(v).toLocaleString();
   function jbCard() {
     if (!S.follow) return "";
     const lt = snaps().slice(-1)[0]?.t || "";
     if (lt < "14:30") return `<div class="card jbc"><h3>오늘 종배 후보</h3><div class="mu">14:30부터 계산하고 15:20 기준으로 굳힙니다.</div></div>`;
-    const J = Radar.jongbae(S.day, S.themes, { t: "15:20" });
+    once("ref", "ref-data", "ref.json", { r: null });
+    if (!S.ref) return "";
+    const J = Radar.jongbae(S.day, S.themes, { t: "15:20", ref: S.ref.r });
     if (!J) return "";
-    const tag = (on, txt) => on ? `<span class="pill ok">${txt}</span>` : "";
+    const tag = (on, txt, cls = "ok") => on ? `<span class="pill ${cls}">${txt}</span>` : "";
     const rows = J.cand.map((x) => `<div class="jbr"><b class="sc num">${x.score}</b>
       <div><div>${nlink(x.code, x.name)}${newsIcon(x.name)} ${pct(x.rate, 1)} <span class="mu num">${won(x.amt)}</span>${x.th ? ` <span class="mu">· ${esc(x.th)}</span>` : ""}</div>
-      <div class="tg2">${tag(x.f.p1, "패턴1")}${tag(x.f.p4, "패턴4")}${tag(x.f.both, `외인·기관 동반${x.fnet != null ? ` (${r1(x.fnet)} / ${r1(x.onet)}억)` : ""}`)}${tag(x.f.near, `고가 ${x.hiGap.toFixed(1)}%`)}${tag(x.f.lead, "테마 대장")}</div></div></div>`).join("");
-    return `<div class="card jbc"><h3>오늘 종배 후보 <span class="sub">${esc(J.t)} 기준 · 점수 3점↑</span></h3>
+      <div class="tg2">${tag(x.f.kq, "코스닥")}${tag(x.f.vr, `대금 ${x.x.vr?.toFixed(1)}배`)}${tag(x.f.mid, "등락 5~20%")}${tag(x.f.low, `종가 위치 ${Math.round(x.x.pos * 100)}%`)}${tag(x.f.wick, "윗꼬리")}${tag(x.f.hiC, "고가 마감 −2", "hot")}${tag(x.f.vr10, "대금 10배↑ −2", "hot")}${tag(x.f.hot, "과열 −2", "hot")}
+        ${tag(x.f.both, `외인·기관 동반${x.fnet != null ? ` (${r1(x.fnet)} / ${r1(x.onet)}억)` : ""}`, "")}${tag(x.f.p1, "패턴1", "")}${tag(x.f.p4, "패턴4", "")}${tag(x.f.lead, "테마 대장", "")}</div></div></div>`).join("");
+    return `<div class="card jbc"><h3>오늘 종배 후보 <span class="sub">${esc(J.t)} 기준 · 새 점수 4점↑</span></h3>
+      ${S.ref.r ? "" : '<div class="mu" style="margin-bottom:6px">아침 기준값(ref-data)을 아직 못 받아 코스닥·대금 배수·과열을 빼고 계산했습니다.</div>'}
       ${rows || '<div class="mu" style="padding:8px 0">조건에 맞는 종목이 없습니다</div>'}
-      <div class="sub" style="margin-top:6px">점수: 패턴1 +2 · 패턴4 +2 · 외인·기관 동반 순매수 +2 · 고가 대비 −1% 이내 +1 · 주도테마 대장 +1 (대금 100억↑, +2%↑). 추천이 아니라 조건 검색 결과이며, 아래 성적표로 조건별 다음날 결과를 확인하세요.</div></div>`;
+      ${J.upper.length ? `<div class="sub" style="margin-top:6px">상한가 ${J.upper.length}종목(${J.upper.slice(0, 5).map((x) => esc(x.name)).join(", ")}${J.upper.length > 5 ? " 등" : ""})은 종배에서 뺐습니다. 급등은 뉴스·재료를 보고 판단하세요.</div>` : ""}
+      <div class="sub" style="margin-top:6px">점수(전 종목 2개월 일봉 역추적으로 정함): 코스닥 +2 · 대금 20일 평균의 3~10배 +2 · 등락 5~20% +1 · 종가가 당일 범위 80% 아래 +1 · 윗꼬리 40%↑ +1 / 고가 마감 −2 · 대금 10배↑ −2 · 과열(20일선 +30%↑ 또는 5일 +30%↑) −2. 대상 = 대금 30억↑, +2%~상한가 미만. 회색 꼬리표는 점수에 넣지 않은 참고 정보. 백테스트에서 4점↑은 다음날 종가 평균 +0.4%, 장중 +3% 도달 56%였습니다(전체 평균 −0.3%, 46%). 추천이 아니라 조건 검색 결과입니다.</div></div>`;
   }
   function pattern() {
     if (!snaps().length) return noData();
@@ -694,9 +702,9 @@
     const D = Object.keys(S.hist.days || {}).filter((d) => d < S.day.date && S.hist.days[d].jb).sort().pop();
     if (!D) return "";
     const J = S.hist.days[D].jb, tag = new Map(), base = new Map();
-    for (const k of ["jb", "jbB", "jbN", "jbL"]) for (const r of J[k] || []) { if (!base.has(r[0])) base.set(r[0], r); if (k !== "jb") (tag.get(r[0]) || tag.set(r[0], []).get(r[0])).push({ jbB: "동반", jbN: "고가", jbL: "대장" }[k]); }
+    for (const k of ["jb", "jbB", "jbN", "jbL", "jbO"]) for (const r of J[k] || []) { if (!base.has(r[0])) base.set(r[0], r); if (k !== "jb") (tag.get(r[0]) || tag.set(r[0], []).get(r[0])).push(JBS[k]); }
     const sc = S.score?.days?.[D], fin = new Map();
-    for (const k of ["jb", "jbB", "jbN", "jbL"]) for (const r of sc?.[k] || []) if (r[2] && r[6]) fin.set(r[0], { o: ret(r[2], r[3]), h: ret(r[2], r[4]), c: ret(r[2], r[6]) });
+    for (const k of ["jb", "jbB", "jbN", "jbL", "jbO"]) for (const r of sc?.[k] || []) if (r[2] && r[6]) fin.set(r[0], { o: ret(r[2], r[3]), h: ret(r[2], r[4]), c: ret(r[2], r[6]) });
     const L = [...base.values()].map((r) => ({ r, inJb: (J.jb || []).some((x) => x[0] === r[0]), res: fin.get(r[0]) || liveStats(r[0]), done: fin.has(r[0]) }))
       .sort((a, b) => (b.inJb - a.inJb) || (b.r[4] ?? 0) - (a.r[4] ?? 0) || b.r[3] - a.r[3]);
     const C = L.filter((x) => x.res?.c != null).map((x) => x.res.c), live = L.some((x) => !x.done && x.res);
@@ -711,7 +719,7 @@
     const all = [];
     for (const [D, d] of Object.entries(S.score.days || {})) {
       const seen = new Set(), F = S.score.feat?.[D] || {};
-      for (const k of ["jb", "jbB", "jbN", "jbL"]) for (const r of d[k] || []) {
+      for (const k of ["jb", "jbB", "jbN", "jbL", "jbO"]) for (const r of d[k] || []) {
         if (seen.has(r[0]) || !r[2] || !r[6]) continue; seen.add(r[0]);
         all.push({ f: F[r[0]] || {}, c: ret(r[2], r[6]), h: ret(r[2], r[4]), o: ret(r[2], r[3]) });
       }
@@ -726,8 +734,14 @@
       ["이평 배열 (5·20·60일)", [["정배열", (f) => f.ar === "up"], ["혼조", (f) => f.ar === "mix"], ["역배열", (f) => f.ar === "dn"]]],
       ["20일선", [["위", (f) => f.ab20 === true], ["아래", (f) => f.ab20 === false]]],
       ["당일 등락률", [["2~5%", (f) => f.rate < 5], ["5~10%", (f) => f.rate >= 5 && f.rate < 10], ["10~20%", (f) => f.rate >= 10 && f.rate < 20], ["20% 이상", (f) => f.rate >= 20]]],
-      ["종배 점수", [["3점 미만", (f) => f.sc != null && f.sc < 3], ["3점", (f) => f.sc === 3], ["4점", (f) => f.sc === 4], ["5점 이상", (f) => f.sc >= 5]]],
+      ["시장", [["코스피", (f) => f.mk === "KS"], ["코스닥", (f) => f.mk === "KQ"]]],
+      ["종가 위치 (당일 저가 0 ~ 고가 100)", [["80% 아래", (f) => f.pos != null && f.pos < 0.8], ["80~97%", (f) => f.pos >= 0.8 && f.pos < 0.97], ["97% 이상(고가 마감)", (f) => f.pos >= 0.97]]],
+      ["과열", [["20일선 +30%↑ 또는 5일 +30%↑", (f) => f.g20 >= 30 || f.r5 >= 30], ["아님", (f) => f.g20 != null && f.g20 < 30 && !(f.r5 >= 30)]]],
+      ["새 점수", [["3점 이하", (f) => nsc(f) != null && nsc(f) <= 3], ["4점", (f) => nsc(f) === 4], ["5점", (f) => nsc(f) === 5], ["6점 이상", (f) => nsc(f) >= 6]]],
+      ["이전 점수", [["3점 미만", (f) => osc(f) != null && osc(f) < 3], ["3점", (f) => osc(f) === 3], ["4점", (f) => osc(f) === 4], ["5점 이상", (f) => osc(f) >= 5]]],
     ];
+    const nsc = (f) => f.sv === 2 && f.sc != null ? f.sc : f.mk && f.pos != null ? Radar.jbScore({ rate: f.rate, mk: f.mk, vr: f.vr ?? null, pos: f.pos, wick: f.wick ?? 0, gap20: f.g20 ?? null, r5: f.r5 ?? null }).score : null;
+    const osc = (f) => f.old ?? (f.sv !== 2 ? f.sc : null);
     const line = (nm, L) => {
       const n = L.length, w = L.filter((x) => x.c > 0).length, h3 = L.filter((x) => x.h >= 3).length;
       return `<tr${n < 10 ? ' class="mu"' : ""}><td>${nm}</td><td class="r">${n}</td><td class="r">${n ? `<b>${(w / n * 100).toFixed(0)}%</b>` : "-"}</td><td class="r">${pct(avg(L.map((x) => x.c)))}</td><td class="r">${pct(avg(L.map((x) => x.h)))}</td><td class="r">${n ? (h3 / n * 100).toFixed(0) + "%" : "-"}</td></tr>`;
@@ -735,7 +749,7 @@
     return head + `<div class="card"><table><tr><td class="mu">조건</td><td class="r mu">건수</td><td class="r mu">승률</td><td class="r mu">평균 종가</td><td class="r mu">평균 고가</td><td class="r mu">고가 +3% 도달</td></tr>
       ${line("전체", all)}
       ${G.map(([g, B]) => `<tr class="sep"><td colspan="6" class="mu" style="padding-top:10px"><b>${g}</b></td></tr>${B.map(([nm, fn]) => line(nm, all.filter((x) => fn(x.f)))).join("")}`).join("")}</table>
-      <div class="sub" style="margin-top:6px">확정 ${days}일 · 후보 ${all.length}건(같은 날 중복 제거). 회색 줄은 10건 미만이라 아직 참고만. 외인·기관은 그날 장 마감 기준 순매수 금액, 거래량·이평은 Yahoo 일봉(없는 종목은 해당 줄에서 빠짐).</div></div>`;
+      <div class="sub" style="margin-top:6px">확정 ${days}일 · 후보 ${all.length}건(같은 날 중복 제거). 회색 줄은 10건 미만이라 아직 참고만. 새 점수는 12/16 이전 날짜도 일봉으로 다시 계산해 넣었습니다(그때는 대금 배수 대신 거래량 배수). 외인·기관은 그날 장 마감 기준 순매수 금액, 거래량·이평은 Yahoo 일봉(없는 종목은 해당 줄에서 빠짐).</div></div>`;
   }
   // 종배 매도 규칙 시뮬레이션(scores.sim): 종가 매수 → 다음날 오전 1분봉으로 규칙별 결과
   function simCard() {
@@ -746,7 +760,7 @@
     const set = S.simSet || "jb", L = M[set] || [];
     setTimeout(() => document.querySelectorAll("[data-sims]").forEach((b) => b.onclick = () => { S.simSet = b.dataset.sims; render(); }));
     const best = Math.max(...L.filter((r) => r.n).map((r) => r.avg));
-    return head + `<div class="card"><div style="margin-bottom:8px"><span class="seg"><button data-sims="jb" class="${set === "jb" ? "on" : ""}">종배 후보(3점↑)</button><button data-sims="all" class="${set === "all" ? "on" : ""}">모든 묶음</button></span></div>
+    return head + `<div class="card"><div style="margin-bottom:8px"><span class="seg"><button data-sims="jb" class="${set === "jb" ? "on" : ""}">종배 후보</button><button data-sims="old" class="${set === "old" ? "on" : ""}">이전 방식</button><button data-sims="all" class="${set === "all" ? "on" : ""}">모든 묶음</button></span></div>
       <table><tr><td class="mu">매도 규칙</td><td class="r mu">건수</td><td class="r mu">승률</td><td class="r mu">평균</td><td class="r mu">누적</td><td class="r mu">최악</td></tr>
       ${L.map((r) => `<tr class="${r.n < 10 ? "mu" : ""} ${r.key === "tp2sl2" || r.key === "tr2" ? "sep" : ""}"><td>${r.avg === best && r.n ? "★ " : ""}${esc(r.name)}</td><td class="r">${r.n}</td><td class="r">${r.win == null ? "-" : r.win.toFixed(0) + "%"}</td><td class="r">${pct(r.avg)}</td><td class="r">${pct(r.tot, 1)}</td><td class="r">${pct(r.worst, 1)}</td></tr>`).join("")}</table>
       <div class="sub" style="margin-top:6px">${M.days.length}일 · 같은 1분 안에 익절가와 손절가를 둘 다 건드리면 손절로 계산(보수적). 시가가 이미 익절·손절선 밖이면 시가 체결. 누적은 매번 같은 금액을 샀다고 보고 수익률을 더한 값. 회색은 10건 미만.</div></div>`;
@@ -757,18 +771,18 @@
     const days = Object.entries(S.score.days || {}).sort((a, b) => b[0].localeCompare(a[0]));
     const head = `<div class="sh"><h2>다음날 성적표</h2><span class="sub">패턴·종배 조건에 걸린 날 종가에 샀다면 다음날 시가·고가·종가 평균 수익률</span></div>`;
     if (!days.length) return head + '<div class="card mu">장 마감 기록이 이틀 이상 쌓이면 여기에 패턴별 다음날 성적이 나옵니다.</div>';
-    const KEYS = [1, 2, 3, 4, "jb", "jbB", "jbN", "jbL"], lab = (k) => JBN[k] || `${k}. ${Radar.NAMES[k]}`;
+    const KEYS = [1, 2, 3, 4, "jb", "jbB", "jbN", "jbL", "jbO"], lab = (k) => JBN[k] || `${k}. ${Radar.NAMES[k]}`;
     let live = false;
     const rows = KEYS.map((k) => {
-      const R = days.flatMap(([, d]) => d[k] || []).filter((r) => r[2] && r[6] || nowR(r[0]) != null);
+      const R = days.flatMap(([, d]) => jbRows(d, k)).filter((r) => r[2] && r[6] || nowR(r[0]) != null);
       if (R.some((r) => !r[6])) live = true;
       const o = R.map((r) => r[6] ? ret(r[2], r[3]) : null), h = R.map((r) => r[6] ? ret(r[2], r[4]) : null), c = R.map((r) => r[2] && r[6] ? ret(r[2], r[6]) : nowR(r[0]));
       return [k, R.length, avg(o), avg(h), avg(c), R.length ? c.filter((x) => x > 0).length / R.length * 100 : null];
     });
     const recent = days.slice(0, 10).map(([D, d]) => {
-      const L = KEYS.flatMap((k) => (d[k] || []).map((r) => [k, r]));
+      const L = KEYS.flatMap((k) => jbRows(d, k).map((r) => [k, r]));
       if (!L.length) return "";
-      return `<div class="sc"><b>${esc(D)}</b>${d.final ? "" : ' <span class="pill">다음날 대기</span>'}${L.map(([k, r]) => `<div class="row"><span class="pill ok">${typeof k === "number" ? k : { jb: "종배", jbB: "동반", jbN: "고가", jbL: "대장" }[k]}</span>${nlink(r[0], r[1])}<span class="r mu">${r[6] ? `시가 ${pct(ret(r[2], r[3]))} · 고가 ${pct(ret(r[2], r[4]))} · 종가 ${pct(ret(r[2], r[6]))}` : nowR(r[0]) != null ? `지금 ${pct(nowR(r[0]))}` : "다음날 대기"}</span></div>`).join("")}</div>`;
+      return `<div class="sc"><b>${esc(D)}</b>${d.final ? "" : ' <span class="pill">다음날 대기</span>'}${L.map(([k, r]) => `<div class="row"><span class="pill ok">${typeof k === "number" ? k : JBS[k]}</span>${nlink(r[0], r[1])}<span class="r mu">${r[6] ? `시가 ${pct(ret(r[2], r[3]))} · 고가 ${pct(ret(r[2], r[4]))} · 종가 ${pct(ret(r[2], r[6]))}` : nowR(r[0]) != null ? `지금 ${pct(nowR(r[0]))}` : "다음날 대기"}</span></div>`).join("")}</div>`;
     }).join("");
     return head + `<div class="card"><table><tr><td class="mu">패턴</td><td class="r mu">건수</td><td class="r mu">시가</td><td class="r mu">고가</td><td class="r mu">종가</td><td class="r mu">종가 상승 비율</td></tr>
       ${rows.map((r) => `<tr${r[0] === "jb" ? ' class="sep"' : ""}><td>${lab(r[0])}</td><td class="r">${r[1]}</td><td class="r">${pct(r[2])}</td><td class="r">${pct(r[3])}</td><td class="r">${pct(r[4])}</td><td class="r">${r[5] == null ? "-" : r[5].toFixed(0) + "%"}</td></tr>`).join("")}</table>

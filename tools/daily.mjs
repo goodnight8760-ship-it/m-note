@@ -45,8 +45,15 @@ hist.days[lt.date] = {
 };
 // 종배 후보(15:20 기준) + 조건별 묶음 → 성적표에서 패턴과 함께 채점
 {
-  const J = RD.jongbae(day, T, { t: "15:20" });
-  if (J) hist.days[lt.date].jb = Object.fromEntries(Object.entries(J.groups).map(([k, L]) => [k, L.map((x) => [x.code, x.name, x.rate, Math.round(x.amt), x.score, day.fi?.[x.code]?.[6] ?? null, day.fi?.[x.code]?.[7] ?? null])]));
+  const ref = await readJson("ref-data", "ref.json");
+  if (!ref) console.log("ref-data 없음 → 대금 배수·이격·5일 상승률 없이 계산");
+  const J = RD.jongbae(day, T, { t: "15:20", ref: ref?.r });
+  const q = (v, d = 1) => v == null ? null : +v.toFixed(d);
+  if (J) {
+    hist.days[lt.date].jbv = 2; // 2 = 2026-12 새 점수(코스닥·대금 배수·위치·과열), 1 = 이전 점수
+    hist.days[lt.date].jb = Object.fromEntries(Object.entries(J.groups).map(([k, L]) => [k, L.map((x) => [x.code, x.name, x.rate, Math.round(x.amt), x.score, day.fi?.[x.code]?.[6] ?? null, day.fi?.[x.code]?.[7] ?? null,
+      { mk: x.x.mk, vr: q(x.x.vr), pos: q(x.x.pos, 2), wick: q(x.x.wick, 2), g20: q(x.x.gap20), r5: q(x.x.r5), old: x.old, sc: x.sc2 ?? x.score }])]));
+  }
 }
 // 키움 수집 가격으로 일봉 근사(시가는 09:05 이전 첫 값, 고가·저가·종가는 15:35까지) → Yahoo에 없을 때 성적표 대체용
 const pxOf = (dy) => {
