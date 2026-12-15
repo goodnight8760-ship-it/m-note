@@ -114,4 +114,22 @@ if (!fresh) {
 }
 
 console.log("items", items.length, "filter", filter.length, "macro", macro.length);
-if (items.length) pushFiles("market-data", { "market.json": { updated: kstStr(), items, filter, macro, us } });
+// 오늘 밤 미국장(프리 18:00~23:30 · 본장 23:30~06:00 · 애프터 ~10:00 KST, 겨울 기준): 선물·한국 ETF(EWY)·주요 종목 시간외 포함 현재가
+const night = { items: [] };
+{
+  const et = new Date(new Date().toLocaleString("en-US", { timeZone: "America/New_York" })), hm = et.getHours() * 60 + et.getMinutes(), wd = et.getDay();
+  night.ses = wd === 0 || wd === 6 ? "휴장" : hm >= 240 && hm < 570 ? "프리마켓" : hm >= 570 && hm < 960 ? "정규장" : hm >= 960 && hm < 1200 ? "애프터마켓" : "장 마감";
+  night.etDay = `${et.getFullYear()}-${String(et.getMonth() + 1).padStart(2, "0")}-${String(et.getDate()).padStart(2, "0")}`;
+  const NL = [["나스닥100 선물", "NQ=F"], ["S&P500 선물", "ES=F"], ["한국 ETF (EWY)", "EWY"], ["반도체 ETF (SMH)", "SMH"], ["엔비디아", "NVDA"], ["마이크론", "MU"], ["브로드컴", "AVGO"], ["TSMC", "TSM"], ["테슬라", "TSLA"], ["애플", "AAPL"], ["마이크로소프트", "MSFT"], ["팔란티어", "PLTR"], ["비트코인 ETF", "IBIT"]];
+  for (const [name, sym] of NL) {
+    try {
+      const r = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${sym}?range=1d&interval=5m&includePrePost=true`, { headers: UA });
+      const res = (await r.json()).chart?.result?.[0], m = res.meta, c = closes(res);
+      const last = c[c.length - 1]?.[1] ?? m.regularMarketPrice, prev = m.chartPreviousClose ?? m.previousClose;
+      const reg = m.regularMarketPrice, regT = m.regularMarketTime;
+      night.items.push({ name, sym, price: +last.toFixed(2), chg: prev ? +((last / prev - 1) * 100).toFixed(2) : null, regChg: prev && reg ? +((reg / prev - 1) * 100).toFixed(2) : null, t: c[c.length - 1]?.[0] || regT,
+        pts: c.filter((_, i) => i % 3 === 0).map(([t, v]) => [Math.round(t / 60), +v.toFixed(2)]) });
+    } catch (e) { console.log("야간 실패", sym, e.message); }
+  }
+}
+if (items.length) pushFiles("market-data", { "market.json": { updated: kstStr(), items, filter, macro, us, night } });

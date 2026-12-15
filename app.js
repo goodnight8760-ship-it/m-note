@@ -321,6 +321,18 @@
         <div class="it"><b>돈의 심리</b><div>${feat ? `<div><a href="${esc(feat.url)}" target="_blank" rel="noopener">${esc(feat.title)}</a> <span class="pill">자동</span></div>` : ""}${fg ? `<div>미국 공포탐욕 <b class="${fg.value < 45 ? "dn" : fg.value > 55 ? "up" : ""}">${fg.value} ${fg.value < 25 ? "극단적 공포" : fg.value < 45 ? "공포" : fg.value <= 55 ? "중립" : fg.value <= 75 ? "탐욕" : "극단적 탐욕"}</b></div>` : '<div class="mu">지표 대기</div>'}</div></div>
       </div>`;
   }
+  // 오늘 밤 미국장(프리·본장·애프터, 시간외 포함 현재가) — market.json night
+  function nightUS() {
+    const N = S.mkt?.night;
+    if (!N?.items?.length) return "";
+    const kh = +new Date(Date.now() + 9 * 3600e3).toISOString().slice(11, 13);
+    if (kh >= 10 && kh < 17) return ""; // 한국 장중엔 숨김(전일 미장 카드가 대신)
+    const ewy = N.items.find((x) => x.sym === "EWY");
+    const row = (x) => `<div class="row"><span>${esc(x.name)} <span class="mu" style="font-size:12px">${esc(x.sym)}</span></span><span class="r">${x.pts?.length > 2 ? `<span style="display:inline-block;width:70px;height:20px;vertical-align:middle">${spark(x.pts.map((p, i) => [i, p[1]]), x.chg >= 0 ? "var(--up)" : "var(--dn)", 70, 20)}</span>` : ""}<span class="mu num">${fx(x.price, 2)}</span>${pct(x.chg)}</span></div>`;
+    return `<div class="sh"><h2>오늘 밤 미국장</h2><span class="pill ${N.ses === "정규장" ? "hot" : ""}">${esc(N.ses)}</span><span class="r mu" style="font-size:12px">${esc(S.mkt.updated || "")} 갱신 · 전일 종가 대비(시간외 포함)</span></div>
+      <div class="card">${ewy ? `<div class="mu" style="font-size:13px;margin-bottom:6px">한국 ETF(EWY)는 미국에서 거래되는 한국 대형주 묶음이라 내일 코스피 방향을 가늠하는 데 씁니다: <b>${pct(ewy.chg)}</b></div>` : ""}
+      <div class="g2"><div>${N.items.slice(0, 4).map(row).join("")}</div><div>${N.items.slice(4).map(row).join("")}</div></div></div>`;
+  }
   function brief() {
     once("hist", "history-data", "history.json", { days: {} });
     once("news", "news-data", "news.json", { themes: [] });
@@ -341,6 +353,7 @@
       <div><div class="sh"><h2>오늘의 재료</h2><a class="r" href="#news">전체 보기 ›</a></div><div class="card news2"><ul>${mats.map((n) => `<li><a href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.title)}</a><div class="meta">${n.labels.map((l) => `<span class="lb lb-${l}">${l}</span>`).join("")}<span>${esc(n.press || "")}</span></div></li>`).join("") || '<li class="mu">재료 라벨이 붙은 기사가 아직 없습니다(기록이 하루 이상 쌓이면 붙습니다)</li>'}</ul></div></div>
       <div><div class="sh"><h2>전일 주도테마·주도주</h2><span class="r">${yd ? fmtD(yd) : ""}</span></div><div class="card">${(Y?.themes || []).slice(0, 4).map((t, i) => `<div class="row"><span style="color:${PAL[i]}">●</span> ${esc(t[0])} <span class="pill y">주도${i + 1}</span> ${t[2][0] ? nlink(t[2][0][0], t[2][0][1]) + " " + pct(t[2][0][2], 1) : ""}<span class="r num">${won(t[2][0]?.[3])}</span></div>`).join("") || '<span class="mu">장 마감 기록 대기</span>'}</div>
         <div class="card" style="margin-top:12px">${ev.map((e) => `<div class="row"><span class="mu">오늘</span> <b>${esc(e.title)}</b><span class="r mu">${esc(e.time || "")}</span></div>`).join("") || '<span class="mu">오늘 등록된 일정이 없습니다</span>'}</div></div></div>`;
+    h += nightUS();
     if (us?.sect?.length) {
       const krw = (S.mkt.items || []).find((x) => x.sym === "KRW=X")?.price || 1400;
       h += `<div class="sh"><h2>전일 미장</h2><span class="r">${us.day ? fmtD(us.day) + " 마감" : ""}</span></div>
