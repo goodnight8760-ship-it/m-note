@@ -48,7 +48,10 @@ for (const { name, code, mk, B } of S) {
     const amt = c * v / 1e8, pos = h > l ? (c - l) / (h - l) : 0.5;
     const ma20 = B.slice(i - 19, i + 1).reduce((s, b) => s + b[4], 0) / 20, ma5 = B.slice(i - 4, i + 1).reduce((s, b) => s + b[4], 0) / 5;
     let up = 0; for (let k = i; k > 0 && B[k][4] > B[k - 1][4]; k--) up++;
-    rows.push({ d, name, mk, rate, amt, vr, newHi: c >= hi20, pos, gap20: (c / ma20 - 1) * 100, ma: ma5 > ma20, up, nret, nhi, nopen: (no / c - 1) * 100 });
+    const ma60 = i >= 59 ? B.slice(i - 59, i + 1).reduce((s, b) => s + b[4], 0) / 60 : null;
+    const wick = h > l ? (h - Math.max(o, c)) / (h - l) : 0, gapUp = (o / pc - 1) * 100, intra = (c / o - 1) * 100;
+    const r5 = i >= 5 ? (c / B[i - 5][4] - 1) * 100 : null;
+    rows.push({ d, name, mk, rate, amt, vr, newHi: c >= hi20, pos, gap20: (c / ma20 - 1) * 100, ma: ma5 > ma20, arr: ma60 ? (ma5 > ma20 && ma20 > ma60 ? "up" : ma5 < ma20 && ma20 < ma60 ? "dn" : "mix") : null, up, wick, gapUp, intra, r5, nret, nhi, nopen: (no / c - 1) * 100 });
   }
 }
 const base = rows.filter((x) => x.nret >= 15).length / rows.length;
@@ -80,6 +83,35 @@ const C = [
 ];
 console.log("\n■ 조합");
 out.combos = C.map(([nm, f]) => { const s = stat(rows.filter(f)); console.log(`  ${nm.padEnd(40)} 표본 ${s.n}  +15% ${s.k}건 ${s.p.toFixed(2)}% (${s.lift.toFixed(1)}배) 장중+10% ${s.h.toFixed(1)}% 평균 ${s.avg.toFixed(2)}%`); return [nm, s]; });
+// ── 종배 대상(+2~29.5%, 대금 30억↑, 상한가 제외) 안에서 조건별 다음날 성적 ──
+{
+  const U = rows.filter((x) => x.rate >= 2 && x.rate < 29.5 && x.amt >= 30);
+  const st = (A) => { const n = A.length; if (!n) return null; const avg = A.reduce((s, x) => s + x.nret, 0) / n; return { n, avg: +avg.toFixed(2), win: +(A.filter((x) => x.nret > 0).length / n * 100).toFixed(1), h3: +(A.filter((x) => x.nhi >= 3).length / n * 100).toFixed(1), o: +(A.reduce((s, x) => s + x.nopen, 0) / n).toFixed(2), hi: +(A.reduce((s, x) => s + x.nhi, 0) / n).toFixed(2) }; };
+  const all = st(U);
+  console.log(`\n■■ 종배 대상 ${all.n}건: 다음날 평균 종가 ${all.avg}% · 종가 상승 ${all.win}% · 장중 +3% ${all.h3}% · 시가 ${all.o}% · 고가 ${all.hi}%`);
+  const F = [
+    ["등락률", [["2~5%", (x) => x.rate < 5], ["5~10%", (x) => x.rate >= 5 && x.rate < 10], ["10~20%", (x) => x.rate >= 10 && x.rate < 20], ["20~29.5%", (x) => x.rate >= 20]]],
+    ["대금", [["30~100억", (x) => x.amt < 100], ["100~300억", (x) => x.amt >= 100 && x.amt < 300], ["300~1,000억", (x) => x.amt >= 300 && x.amt < 1000], ["1,000억↑", (x) => x.amt >= 1000]]],
+    ["거래량 배수", [["~1.5배", (x) => x.vr < 1.5], ["1.5~3배", (x) => x.vr >= 1.5 && x.vr < 3], ["3~10배", (x) => x.vr >= 3 && x.vr < 10], ["10배↑", (x) => x.vr >= 10]]],
+    ["종가 위치", [["저가 쪽", (x) => x.pos < 0.4], ["중간", (x) => x.pos >= 0.4 && x.pos < 0.8], ["고가 쪽(80%↑)", (x) => x.pos >= 0.8], ["고가 마감(97%↑)", (x) => x.pos >= 0.97]]],
+    ["윗꼬리", [["거의 없음(<10%)", (x) => x.wick < 0.1], ["10~40%", (x) => x.wick >= 0.1 && x.wick < 0.4], ["40%↑", (x) => x.wick >= 0.4]]],
+    ["시가 갭", [["갭하락", (x) => x.gapUp < 0], ["0~3%", (x) => x.gapUp >= 0 && x.gapUp < 3], ["3%↑ 갭상승", (x) => x.gapUp >= 3]]],
+    ["시가→종가", [["음봉", (x) => x.intra < 0], ["양봉 0~5%", (x) => x.intra >= 0 && x.intra < 5], ["양봉 5%↑", (x) => x.intra >= 5]]],
+    ["20일선 이격", [["0~5%", (x) => x.gap20 < 5], ["5~15%", (x) => x.gap20 >= 5 && x.gap20 < 15], ["15~30%", (x) => x.gap20 >= 15 && x.gap20 < 30], ["30%↑", (x) => x.gap20 >= 30]]],
+    ["이평 배열", [["정배열", (x) => x.arr === "up"], ["혼조", (x) => x.arr === "mix"], ["역배열", (x) => x.arr === "dn"]]],
+    ["20일 신고가", [["신고가", (x) => x.newHi], ["아님", (x) => !x.newHi]]],
+    ["5일 상승률", [["0% 미만", (x) => x.r5 < 0], ["0~10%", (x) => x.r5 >= 0 && x.r5 < 10], ["10~30%", (x) => x.r5 >= 10 && x.r5 < 30], ["30%↑", (x) => x.r5 >= 30]]],
+    ["연속 상승", [["1일", (x) => x.up <= 1], ["2일", (x) => x.up === 2], ["3일↑", (x) => x.up >= 3]]],
+    ["시장", [["코스피", (x) => x.mk === "KS"], ["코스닥", (x) => x.mk === "KQ"]]],
+  ];
+  out.jb = { all, groups: F.map(([g, B]) => [g, B.map(([nm, f]) => [nm, st(U.filter(f))])]) };
+  for (const [g, B] of out.jb.groups) { console.log(" ▶", g); for (const [nm, v] of B) if (v) console.log(`    ${nm.padEnd(14)} n=${String(v.n).padStart(5)} 평균 ${v.avg.toFixed(2).padStart(6)}% 승 ${v.win}% 장중+3% ${v.h3}% 시가 ${v.o}% 고가 ${v.hi}%`); }
+  // 날짜별로 시장 영향 빼기: 그날 대상 평균 대비 초과
+  const byD = new Map(); for (const x of U) (byD.get(x.d) || byD.set(x.d, []).get(x.d)).push(x);
+  const dm = new Map([...byD].map(([d, A]) => [d, A.reduce((s, x) => s + x.nret, 0) / A.length]));
+  out.jb.days = byD.size;
+  console.log(" 날짜 수", byD.size, "· 날짜별 대상 평균의 표준편차", Math.sqrt([...dm.values()].reduce((s, v) => s + (v - all.avg) ** 2, 0) / dm.size).toFixed(2));
+}
 // 다음날 +15% 종목들의 전날 모습 요약
 const W = rows.filter((x) => x.nret >= 15);
 const q3 = (a) => { if (!a.length) return []; a = a.slice().sort((x, y) => x - y); return [a[Math.floor(a.length * .25)], a[Math.floor(a.length * .5)], a[Math.floor(a.length * .75)]].map((v) => +v.toFixed(1)); };
