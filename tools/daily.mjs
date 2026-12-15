@@ -1,6 +1,7 @@
 // 장 마감 기록: live-data 의 오늘 파일로 15:30 레이더·수급패턴·특징주·신고가·지수·수급을 계산해 history-data/history.json 에 쌓음
 import { pushFiles, readJson } from "./lib.mjs";
 import { scoreAll } from "./score.mjs";
+import { simAll } from "./sim.mjs";
 await import("../radar.js");
 const RD = globalThis.Radar;
 // 화면과 같은 자체 테마 분류(사람 표 > 기사 자동 분류)
@@ -66,4 +67,5 @@ for (const D of Object.keys(hist.days)) if (!hist.days[D].px && D !== lt.date) {
 // 수급패턴 다음날 성적표(Yahoo 일봉). 실패해도 기록은 올림
 let scores = (await readJson("history-data", "scores.json")) || null;
 try { scores = await scoreAll(hist, scores); } catch (e) { console.log("성적표 실패:", e.message); }
+try { if (scores) scores = await simAll(scores); } catch (e) { console.log("매도 시뮬 실패:", e.message); }
 pushFiles("history-data", scores ? { "history.json": hist, "scores.json": scores } : { "history.json": hist });

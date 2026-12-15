@@ -581,6 +581,83 @@ def minute_rows(k, code, day):
     return sorted((t, c, q) for t, (c, q) in out.items())
 
 
+def minute_ohlc(k, code, day):
+    """ka10080 1분봉 [(HHMM, 시가, 고가, 저가, 종가)] — 오늘 09:00~11:00만"""
+    out, cont, key = {}, "N", ""
+    for p in range(3):
+        d, cont, key = k.post("/api/dostk/chart", "ka10080", {"stk_cd": code, "tic_scope": "1", "upd_stkpc_tp": "1"}, cont, key)
+        older = False
+        for r in first_list(d):
+            tm = re.sub(r"\D", "", str(pick(r, "cntr_tm", "dt", "time")))
+            if len(tm) < 12:
+                continue
+            if tm[:8] != day:
+                older = older or tm[:8] < day
+                continue
+            hm = tm[8:12]
+            if not ("0900" <= hm <= "1100"):
+                if hm < "0900":
+                    older = True
+                continue
+            c = abs(num(pick(r, "cur_prc", "close_pric")))
+            o = abs(num(pick(r, "open_pric"))) or c
+            h = abs(num(pick(r, "high_pric"))) or max(o, c)
+            l = abs(num(pick(r, "low_pric"))) or min(o, c)
+            if c:
+                out[hm] = (o, h, l, c)
+        if older or cont != "Y" or not key:
+            break
+    return [[t, *v] for t, v in sorted(out.items())]
+
+
+_sim_done = [None]
+
+
+def sim_minutes(k, gh, dry):
+    """종배 매도 규칙 시뮬레이션용: 직전 거래일 종배 후보의 오늘 09:00~11:00 1분봉을 sim-data/min/오늘.json 에 저장(하루 한 번, 11:05 이후)"""
+    t = now()
+    day = t.strftime("%Y-%m-%d")
+    if _sim_done[0] == day or t.weekday() >= 5 or not ("11:05" <= t.strftime("%H:%M") <= "20:00") or not gh.ok():
+        return
+    _sim_done[0] = day
+    flag = os.path.join(HERE, "out", f"sim_{day}.done")
+    if os.path.exists(flag):
+        return
+    r = requests.get(f"{GH}/repos/{gh.repo}/contents/history.json?ref=history-data",
+                     headers={**gh.h, "Accept": "application/vnd.github.raw+json"}, timeout=30)
+    if r.status_code != 200:
+        log(f"종배 시뮬: 장마감 기록을 못 읽음({r.status_code})")
+        return
+    days = r.json().get("days", {})
+    prev = max((d for d in days if d < day and days[d].get("jb")), default=None)
+    if not prev:
+        return
+    codes = []
+    for L in days[prev]["jb"].values():
+        for x in L:
+            if x[0] not in codes:
+                codes.append(x[0])
+    log(f"종배 시뮬: {prev} 후보 {len(codes)}종목의 오늘 오전 1분봉 받는 중")
+    ymd = day.replace("-", "")
+    rows = {}
+    for c in codes[:50]:
+        try:
+            m = minute_ohlc(k, c, ymd)
+            if m:
+                rows[c] = m
+        except Exception as e:
+            log(f"{c} 분봉 실패: {e}")
+    log(f"종배 시뮬: {len(rows)}종목 저장")
+    if rows and not dry:
+        old_b = gh.branch
+        gh.branch = "sim-data"
+        try:
+            gh.put({f"min/{day}.json": json.dumps({"date": day, "prev": prev, "rows": rows}, separators=(",", ":"))})
+        finally:
+            gh.branch = old_b
+        open(flag, "w").close()
+
+
 def backfill(k, gh, dry):
     """수집을 늦게 켠 날: 지금 상위 종목의 1분봉으로 09:00부터 빠진 시간(5분 단위)을 채움.
     거래대금 = 분봉 종가 × 거래량 누적(근사). 지수·투자자 수급은 채우지 못함."""
@@ -727,6 +804,10 @@ def main():
                 tg_update(gh, dry)
             except Exception as e:
                 log(f"텔레그램 받기 실패(다음에 다시): {e}")
+        try:
+            sim_minutes(k, gh, dry)
+        except Exception as e:
+            log(f"종배 시뮬 분봉 실패(내일 다시): {e}")
         if t.weekday() < 5 and START <= hm <= END and hm != last:
             last = hm
             try:

@@ -672,7 +672,7 @@
       ${jbCard()}
       <div class="grid">${[1, 2, 3, 4].map((k) => `<div class="card"><h3>${k}. ${Radar.NAMES[k]} <span class="pill ok">${P[k].length}</span></h3><div class="sub">${DESC[k]}</div>
         ${P[k].slice(0, 12).map((x) => `<div class="pt"><span>${nlink(x.code, x.name)} ${pct(x.rate)}</span><span class="mu num">${won(x.amt)}</span>${fiLine(x.code)}${curve(x.curve)}</div>`).join("") || '<div class="mu" style="padding:10px 0">해당 없음</div>'}</div>`).join("")}</div>
-      ${jbResult()}${jbStats()}${scoreCard()}`;
+      ${jbResult()}${jbStats()}${simCard()}${scoreCard()}`;
   }
   const ret = (a, b) => a && b ? (b / a - 1) * 100 : null;
   const avg = (v) => (v = v.filter((x) => x != null)).length ? v.reduce((a, b) => a + b, 0) / v.length : null;
@@ -736,6 +736,20 @@
       ${line("전체", all)}
       ${G.map(([g, B]) => `<tr class="sep"><td colspan="6" class="mu" style="padding-top:10px"><b>${g}</b></td></tr>${B.map(([nm, fn]) => line(nm, all.filter((x) => fn(x.f)))).join("")}`).join("")}</table>
       <div class="sub" style="margin-top:6px">확정 ${days}일 · 후보 ${all.length}건(같은 날 중복 제거). 회색 줄은 10건 미만이라 아직 참고만. 외인·기관은 그날 장 마감 기준 순매수 금액, 거래량·이평은 Yahoo 일봉(없는 종목은 해당 줄에서 빠짐).</div></div>`;
+  }
+  // 종배 매도 규칙 시뮬레이션(scores.sim): 종가 매수 → 다음날 오전 1분봉으로 규칙별 결과
+  function simCard() {
+    if (!S.score) return "";
+    const head = `<div class="sh"><h2>매도 규칙 시뮬레이션</h2><span class="sub">종배일 종가에 사서 다음날 오전에 이 규칙으로 팔았다면 · 비용 0.2% 차감</span></div>`;
+    const M = S.score.sim;
+    if (!M?.days?.length) return head + '<div class="card mu">PC 수집기가 매일 11:05에 전날 종배 후보의 오전 1분봉을 저장하고, 장 마감 채점 때 규칙별 결과를 계산합니다. 내일부터 쌓입니다(수집기 재시작 필요). 규칙끼리 비교하려면 2~3주는 모여야 합니다.</div>';
+    const set = S.simSet || "jb", L = M[set] || [];
+    setTimeout(() => document.querySelectorAll("[data-sims]").forEach((b) => b.onclick = () => { S.simSet = b.dataset.sims; render(); }));
+    const best = Math.max(...L.filter((r) => r.n).map((r) => r.avg));
+    return head + `<div class="card"><div style="margin-bottom:8px"><span class="seg"><button data-sims="jb" class="${set === "jb" ? "on" : ""}">종배 후보(3점↑)</button><button data-sims="all" class="${set === "all" ? "on" : ""}">모든 묶음</button></span></div>
+      <table><tr><td class="mu">매도 규칙</td><td class="r mu">건수</td><td class="r mu">승률</td><td class="r mu">평균</td><td class="r mu">누적</td><td class="r mu">최악</td></tr>
+      ${L.map((r) => `<tr class="${r.n < 10 ? "mu" : ""} ${r.key === "tp2sl2" ? "sep" : ""}"><td>${r.avg === best && r.n ? "★ " : ""}${esc(r.name)}</td><td class="r">${r.n}</td><td class="r">${r.win == null ? "-" : r.win.toFixed(0) + "%"}</td><td class="r">${pct(r.avg)}</td><td class="r">${pct(r.tot, 1)}</td><td class="r">${pct(r.worst, 1)}</td></tr>`).join("")}</table>
+      <div class="sub" style="margin-top:6px">${M.days.length}일 · 같은 1분 안에 익절가와 손절가를 둘 다 건드리면 손절로 계산(보수적). 시가가 이미 익절·손절선 밖이면 시가 체결. 누적은 매번 같은 금액을 샀다고 보고 수익률을 더한 값. 회색은 10건 미만.</div></div>`;
   }
   function scoreCard() {
     once("score", "history-data", "scores.json", { days: {} });
