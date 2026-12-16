@@ -1,7 +1,7 @@
 // 종배 점수용 기준값(매일 아침 1번): 전 종목 Yahoo 일봉 → ref-data/ref.json
 // r[code] = [시장 KS/KQ, 20일 평균 거래대금(억), 최근 19일 종가 합, 5거래일 전 종가]
 // 장중엔 오늘 값과 합쳐서: 대금 배수 = 오늘 대금 / 20일 평균, 20일선 = (19일 합 + 현재가)/20, 5일 상승률 = 현재가 / 5일 전 종가
-import { pushFiles, kstNow, kstStr } from "./lib.mjs";
+import { pushFiles, readJson, kstNow, kstStr } from "./lib.mjs";
 
 const UA = { headers: { "User-Agent": "Mozilla/5.0" } };
 const day = (ts) => new Date((ts + 9 * 3600) * 1000).toISOString().slice(0, 10);
@@ -18,6 +18,12 @@ for (const tr of html.split(/<tr/i).slice(1)) {
   if (code && !/코넥스/.test(mk)) L.push([code, /코스닥/.test(mk) ? "KQ" : "KS"]);
 }
 console.log("종목", L.length);
+if (!L.length) { // KRX가 빈 응답일 때(아침에 종종) → 지난번 기준값의 종목 목록으로
+  const prev = await readJson("ref-data", "ref.json");
+  if (prev?.date === today) { console.log("오늘 기준값 이미 있음"); process.exit(0); }
+  for (const [c, v] of Object.entries(prev?.r || {})) L.push([c, v[0]]);
+  console.log("KRX 실패 → 지난 목록", L.length);
+}
 if (!L.length) process.exit(1);
 const out = {}, q = [...L];
 await Promise.all(Array.from({ length: 8 }, async () => {
