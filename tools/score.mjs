@@ -18,7 +18,7 @@ async function candles(code, sym) {
   return null;
 }
 
-const KEYS_JB = ["jbT", "jb", "jbB", "jbN", "jbL", "jbO"]; // 대금 상위40 4점 · 종배 후보 · 외인기관 동반 · 고가 근처(이전) · 테마 대장 · 이전 방식 점수
+const KEYS_JB = ["jbT", "jbD", "jb", "jbB", "jbN", "jbL", "jbO"]; // 대금 상위40 4점 · 탑다운 상위3 · 종배 후보 · 외인기관 동반 · 고가 근처(이전) · 테마 대장 · 이전 방식 점수
 // 종배 묶음 읽기: 새 점수(v2) 이전 날짜의 jb 는 이전 방식 점수였으므로 jbO 로 봄
 export const jbRows = (d, k) => d.v === 2 ? d[k] || [] : k === "jb" ? [] : k === "jbO" ? (d.jbO?.length ? d.jbO : d.jb || []) : d[k] || [];
 export async function scoreAll(hist, prev) {

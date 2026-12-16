@@ -646,10 +646,10 @@
       <div><div class="sh"><h2>기관</h2><span class="r sub">순${side === "buy" ? "매수" : "매도"} 금액순</span></div><div class="card">${list(O)}</div></div></div>
       <div class="sub" style="margin-top:8px">${esc(S.day.fiT || "")} 기준 · 키움 장중 투자자별 매매(ETF 제외). 외국인은 거래소 집계, 기관은 증권사 잠정 집계라 장 마감 뒤 확정치와 다를 수 있습니다.</div>`;
   }
-  const JBN = { jbT: "대금 상위40 · 4항목 4점", jb: "종배 후보(새 점수 4점↑)", jbB: "외인·기관 동반 순매수", jbN: "고가 −1% 이내 마감(이전 묶음)", jbL: "주도테마 대장", jbO: "이전 방식 점수(3점↑)" };
+  const JBN = { jbD: "탑다운 상위 3", jbT: "대금 상위40 · 4항목 4점", jb: "종배 후보(새 점수 4점↑)", jbB: "외인·기관 동반 순매수", jbN: "고가 −1% 이내 마감(이전 묶음)", jbL: "주도테마 대장", jbO: "이전 방식 점수(3점↑)" };
   // 새 점수(v2) 이전 날짜의 jb 는 이전 방식 점수 → jbO 로 봄 (tools/score.mjs jbRows 와 같음)
   const jbRows = (d, k) => d.v === 2 ? d[k] || [] : k === "jb" ? [] : k === "jbO" ? (d.jbO?.length ? d.jbO : d.jb || []) : d[k] || [];
-  const JBS = { jbT: "상위40", jb: "종배", jbB: "동반", jbN: "고가", jbL: "대장", jbO: "이전" };
+  const JBS = { jbD: "탑다운", jbT: "상위40", jb: "종배", jbB: "동반", jbN: "고가", jbL: "대장", jbO: "이전" };
   const r1 = (v) => Math.abs(v) < 10 ? (+v).toFixed(1) : Math.round(v).toLocaleString();
   // 시장 판단: 나스닥 선물 −1% 이하 → 비중 절반 · 관심종목만 (1년: 선물 −1% 이하인 밤 → 다음날 코스피 시가 평균 −1.8%, 상관 0.61)
   function jbMarket() {
@@ -677,6 +677,62 @@
     return `<div class="jbmood"><div class="sub">장 분위기 · 최근 ${W.length}일 종배 성적 (빨강 = 다음날 번 날, 파랑 = 잃은 날)</div>
       <div class="bars">${W.map(([d, v]) => `<i class="${v > 0 ? "u" : "d"}" style="height:${Math.min(Math.abs(v) * 7, 22).toFixed(0)}px" title="${esc(fmtD(d))} ${v.toFixed(2)}%"></i>`).join("")}</div>
       <div class="sub">평균 규칙수익 ${pct(m)} · 다음날 +2% 터치 ${hit.toFixed(0)}%${W.length < 10 ? " · 아직 날짜가 적어 참고만" : ""}. 1년 검증에서 이 값으로 다음날을 맞히진 못했습니다(요즘 종배가 먹히는 장인지 보는 용도).</div></div>`;
+  }
+  // ══ 탑다운 종배(시장 → 섹터 → 종목, 상위 3) ══
+  const TOPIT = [["idx", "지수 양호"], ["us", "美 선물 양호"], ["lead1", "1위 테마"], ["sync", "테마 동반 강세"], ["lead", "테마 대장"], ["big", "대금 1,000억↑"], ["both", "외인·기관 동반"], ["ev", "관련 일정"]];
+  const TOPBD = [["wick", "윗꼬리"], ["hot", "과열"], ["vr10", "대금 10배↑"]];
+  const GRADE = { "최우선": "g1", "후보": "g2", "약함": "g3" };
+  // NXT 애프터: 15:30 정규장 종가 대비 넥스트 최신가 (%)
+  function nxAft(code) {
+    const sn = snaps(); let close = null, nx = null, t = null;
+    for (const x of sn) {
+      if (x.t <= "15:30") { const r = x.s.concat(x.up || []).find((y) => y[0] === code); if (r?.[4]) close = r[4]; }
+      else if (x.nx?.s) { const r = x.nx.s.find((y) => y[0] === code); if (r?.[4]) { nx = r[4]; t = x.t; } }
+    }
+    return close && nx ? { r: (nx / close - 1) * 100, t } : null;
+  }
+  function topCard() {
+    once("hist", "history-data", "history.json", { days: {} });
+    once("ref", "ref-data", "ref.json", { r: null });
+    once("evAuto", "event-data", "events.json", { items: [] });
+    if (!S.day || !S.ref) return "";
+    const D = S.day.date, lt = snaps().slice(-1)[0]?.t || "", saved = S.hist?.days?.[D]?.top;
+    const head = `<div class="sh"><h2>탑다운 종배</h2><span class="sub">시장 → 섹터 → 종목 · 상위 3종목</span></div>`;
+    let T = null;
+    if (saved) T = { ...saved, themes: saved.themes.map(([name, sum, avg]) => ({ name, sum, avg })) };
+    else if (S.follow && lt >= "14:30") {
+      const it = S.mkt?.night?.items || [], g = (sym) => it.find((x) => x.sym === sym)?.chg ?? null;
+      T = Radar.jongbaeTop(S.day, S.themes, { t: "15:20", ref: S.ref.r, us: { nq: g("NQ=F"), es: g("ES=F") }, kw: (window.THEME_KW || []).map(([re, th]) => [new RegExp(re), th]), events: allEvents() });
+    }
+    const recent = topRecent(D);
+    if (!T) return head + `<div class="card jbc"><div class="mu">${S.follow ? "14:30부터 계산하고 15:20 기준으로 굳힙니다." : "이 날은 탑다운 기록이 없습니다."}</div></div>` + recent;
+    const m = T.mkt, sg = (v) => v == null ? "-" : pct(v);
+    const rows = T.picks.map((x) => {
+      const a = lt > "15:30" ? nxAft(x.code) : null;
+      return `<div class="tpr"><b class="no">${x.rank}</b><div class="tpm">
+        <div>${nlink(x.code, x.name)}${newsIcon(x.name)} <span class="mu">${esc(x.th)}</span> <span class="r"><span class="pill ${GRADE[x.grade]}">${x.grade} ${x.score}점</span></span></div>
+        <div class="sub">${pct(x.rate)} · 대금 ${won(x.amt)}${a ? ` · 애프터 ${pct(a.r)} <span class="mu">(${esc(a.t)})</span>` : ""}</div>
+        <div class="tg2">${TOPIT.map(([k, n]) => `<span class="pill ${x.it[k] ? "ok" : "off"}">${n}</span>`).join("")}${TOPBD.filter(([k]) => x.bd[k]).map(([, n]) => `<span class="pill hot">${n} −1</span>`).join("")}</div>
+        ${x.ev?.length ? `<div class="sub">📅 ${x.ev.map((e) => `${esc(fmtD(e.date))} ${esc(e.title)}`).join(" · ")}</div>` : ""}</div></div>`;
+    }).join("");
+    return head + `<div class="card jbc">
+      <div class="tpk">코스피 ${sg(m.k)} · 코스닥 ${sg(m.q)} · 나스닥100 선물 ${sg(m.nq)} <span class="mu">(${esc(T.t)} 기준${saved ? "" : " · 실시간"})</span></div>
+      ${T.bad ? '<div class="tpb">시장이 나쁩니다 → 오늘은 <b>종가 매수 쉬고 관심종목만</b> 등록, 내일 <b>눌림</b>에서 잡는 날</div>' : '<div class="tpg">시장 양호 → 종가 매수 가능한 날</div>'}
+      <div class="sub" style="margin:6px 0">주도 섹터: ${T.themes.map((g) => `<b>${esc(g.name)}</b> ${pct(g.avg)}`).join(" · ") || "-"}</div>
+      ${rows || '<div class="mu" style="padding:8px 0">조건에 맞는 종목이 없습니다</div>'}
+      <div class="sub" style="margin-top:6px">초록 = 맞는 항목(+1, 최고 8점) · 빨강 = 감점(각 −1, 최대 −3). 최우선 = 1위이면서 4점↑ · 후보 3점↑ · 약함 2점↓. 대상 = 대금 상위 2개 테마 + 시장 관심을 독차지한 개별주, 대금 300억↑ · +2%~상한가 미만. 애프터 = 15:30 종가 대비 넥스트 가격. 참고용이며 수익을 보장하지 않습니다.</div></div>` + recent;
+  }
+  // 최근 탑다운 후보 → 다음날 시가·고가·종가 (성적표 jbD)
+  function topRecent(D) {
+    if (!S.hist) return "";
+    const days = Object.keys(S.hist.days || {}).filter((d) => d < D && S.hist.days[d].top).sort().reverse().slice(0, 7);
+    if (!days.length) return "";
+    const res = (d, code) => { const r = (S.score?.days?.[d]?.jbD || []).find((x) => x[0] === code); return r?.[6] ? { o: ret(r[2], r[3]), h: ret(r[2], r[4]), c: ret(r[2], r[6]) } : null; };
+    return `<details class="card" style="margin-top:10px"><summary>최근 탑다운 후보 → 다음날 성적</summary>${days.map((d) => {
+      const T = S.hist.days[d].top;
+      return `<div class="tpd"><b>${esc(fmtD(d))}</b> <span class="mu">코스피 ${pct(T.mkt.k)} · 코스닥 ${pct(T.mkt.q)}${T.bad ? " · 시장 나쁨" : ""}</span>
+        <table><tr><td class="mu">종목</td><td class="r mu">시가</td><td class="r mu">고가</td><td class="r mu">종가</td></tr>${T.picks.map((x) => { const r = res(d, x.code), nw = r ? null : nowR(x.code); return `<tr><td>${nlink(x.code, x.name)} <span class="pill ${GRADE[x.grade]}">${x.grade} ${x.score}</span></td><td class="r">${r ? pct(r.o) : "-"}</td><td class="r">${r ? pct(r.h) : "-"}</td><td class="r">${r ? `<b>${pct(r.c)}</b>` : nw != null ? `지금 ${pct(nw)}` : "대기"}</td></tr>`; }).join("")}</table></div>`;
+    }).join("")}</details>`;
   }
   function jbCard() {
     if (!S.follow) return "";
@@ -712,7 +768,7 @@
     const sn = snaps(), i = S.follow ? sn.length - 1 : Math.min(S.tIdx ?? sn.length - 1, sn.length - 1), t = sn[i].t, P = Radar.patterns(sn, t);
     setTimeout(() => { const d = document.getElementById("vx"); if (d) d.ontoggle = () => { S.vOpen = d.open; }; });
     return `<div class="sh rdh"><div><small>MONEY FLOW PATTERN</small><h2>${fmtD(S.day.date)} 수급 패턴</h2></div></div>
-      ${jbCard()}
+      ${topCard()}${jbCard()}
       <div class="tl"><input type="range" id="tr" min="0" max="${sn.length - 1}" value="${i}" aria-label="시각"><span class="t" id="tl">${esc(t)}</span>${S.follow ? '<span class="pill hot">실시간</span>' : '<span class="pill">다시보기</span>'}</div>
       ${sn[0].t > "09:10" ? `<div class="card" style="background:var(--hl);margin-bottom:10px">오늘 수집이 <b>${esc(sn[0].t)}</b>부터라 오전 기록이 없습니다. 수급 패턴은 장 시작(09:00)부터 쌓인 기록으로 판정하므로 오늘은 나오지 않을 수 있습니다. 내일은 장 시작 전에 수집기를 켜 두세요.</div>` : ""}
       <p class="desc">${S.day.fi ? `외인·기관 = 키움 장중 집계(${esc(S.day.fiT || "")} 기준, 기관은 잠정치). ` : ""}선 = 누적 순유입 추정(억). 세로선 = 10:30 · 13:00 · 14:50. 2·3번은 15:00 이후, 4번은 오후 기록이 10개 이상 쌓여야 판정합니다.</p>
@@ -742,9 +798,9 @@
     const D = Object.keys(S.hist.days || {}).filter((d) => d < S.day.date && S.hist.days[d].jb).sort().pop();
     if (!D) return "";
     const J = S.hist.days[D].jb, tag = new Map(), base = new Map();
-    for (const k of ["jb", "jbB", "jbN", "jbL", "jbO"]) for (const r of J[k] || []) { if (!base.has(r[0])) base.set(r[0], r); if (k !== "jb") (tag.get(r[0]) || tag.set(r[0], []).get(r[0])).push(JBS[k]); }
+    for (const k of ["jbD", "jbT", "jb", "jbB", "jbN", "jbL", "jbO"]) for (const r of J[k] || []) { if (!base.has(r[0])) base.set(r[0], r); if (k !== "jb") (tag.get(r[0]) || tag.set(r[0], []).get(r[0])).push(JBS[k]); }
     const sc = S.score?.days?.[D], fin = new Map();
-    for (const k of ["jb", "jbB", "jbN", "jbL", "jbO"]) for (const r of sc?.[k] || []) if (r[2] && r[6]) fin.set(r[0], { o: ret(r[2], r[3]), h: ret(r[2], r[4]), c: ret(r[2], r[6]) });
+    for (const k of ["jbD", "jbT", "jb", "jbB", "jbN", "jbL", "jbO"]) for (const r of sc?.[k] || []) if (r[2] && r[6]) fin.set(r[0], { o: ret(r[2], r[3]), h: ret(r[2], r[4]), c: ret(r[2], r[6]) });
     const L = [...base.values()].map((r) => ({ r, inJb: (J.jb || []).some((x) => x[0] === r[0]), res: fin.get(r[0]) || liveStats(r[0]), done: fin.has(r[0]) }))
       .sort((a, b) => (b.inJb - a.inJb) || (b.r[4] ?? 0) - (a.r[4] ?? 0) || b.r[3] - a.r[3]);
     const C = L.filter((x) => x.res?.c != null).map((x) => x.res.c), live = L.some((x) => !x.done && x.res);
@@ -759,7 +815,7 @@
     const all = [];
     for (const [D, d] of Object.entries(S.score.days || {})) {
       const seen = new Set(), F = S.score.feat?.[D] || {};
-      for (const k of ["jb", "jbB", "jbN", "jbL", "jbO"]) for (const r of d[k] || []) {
+      for (const k of ["jbD", "jbT", "jb", "jbB", "jbN", "jbL", "jbO"]) for (const r of d[k] || []) {
         if (seen.has(r[0]) || !r[2] || !r[6]) continue; seen.add(r[0]);
         all.push({ f: F[r[0]] || {}, c: ret(r[2], r[6]), h: ret(r[2], r[4]), o: ret(r[2], r[3]) });
       }
@@ -800,7 +856,7 @@
     const set = S.simSet || "jb", L = M[set] || [];
     setTimeout(() => document.querySelectorAll("[data-sims]").forEach((b) => b.onclick = () => { S.simSet = b.dataset.sims; render(); }));
     const best = Math.max(...L.filter((r) => r.n).map((r) => r.avg));
-    return head + `<div class="card"><div style="margin-bottom:8px"><span class="seg"><button data-sims="jb" class="${set === "jb" ? "on" : ""}">종배 후보</button><button data-sims="old" class="${set === "old" ? "on" : ""}">이전 방식</button><button data-sims="all" class="${set === "all" ? "on" : ""}">모든 묶음</button></span></div>
+    return head + `<div class="card"><div style="margin-bottom:8px"><span class="seg"><button data-sims="jb" class="${set === "jb" ? "on" : ""}">종배 후보</button><button data-sims="top" class="${set === "top" ? "on" : ""}">탑다운</button><button data-sims="t40" class="${set === "t40" ? "on" : ""}">상위40</button><button data-sims="old" class="${set === "old" ? "on" : ""}">이전 방식</button><button data-sims="all" class="${set === "all" ? "on" : ""}">모든 묶음</button></span></div>
       <table><tr><td class="mu">매도 규칙</td><td class="r mu">건수</td><td class="r mu">승률</td><td class="r mu">평균</td><td class="r mu">누적</td><td class="r mu">최악</td></tr>
       ${L.map((r) => `<tr class="${r.n < 10 ? "mu" : ""} ${r.key === "tp2sl2" || r.key === "tr2" ? "sep" : ""}"><td>${r.avg === best && r.n ? "★ " : ""}${esc(r.name)}</td><td class="r">${r.n}</td><td class="r">${r.win == null ? "-" : r.win.toFixed(0) + "%"}</td><td class="r">${pct(r.avg)}</td><td class="r">${pct(r.tot, 1)}</td><td class="r">${pct(r.worst, 1)}</td></tr>`).join("")}</table>
       <div class="sub" style="margin-top:6px">${M.days.length}일 · 같은 1분 안에 익절가와 손절가를 둘 다 건드리면 손절로 계산(보수적). 시가가 이미 익절·손절선 밖이면 시가 체결. 누적은 매번 같은 금액을 샀다고 보고 수익률을 더한 값. 회색은 10건 미만.</div></div>`;
@@ -811,7 +867,7 @@
     const days = Object.entries(S.score.days || {}).sort((a, b) => b[0].localeCompare(a[0]));
     const head = `<div class="sh"><h2>다음날 성적표</h2><span class="sub">패턴·종배 조건에 걸린 날 종가에 샀다면 다음날 시가·고가·종가 평균 수익률</span></div>`;
     if (!days.length) return head + '<div class="card mu">장 마감 기록이 이틀 이상 쌓이면 여기에 패턴별 다음날 성적이 나옵니다.</div>';
-    const KEYS = [1, 2, 3, 4, "jb", "jbB", "jbN", "jbL", "jbO"], lab = (k) => JBN[k] || `${k}. ${Radar.NAMES[k]}`;
+    const KEYS = [1, 2, 3, 4, "jbD", "jbT", "jb", "jbB", "jbN", "jbL", "jbO"], lab = (k) => JBN[k] || `${k}. ${Radar.NAMES[k]}`;
     let live = false;
     const rows = KEYS.map((k) => {
       const R = days.flatMap(([, d]) => jbRows(d, k)).filter((r) => r[2] && r[6] || nowR(r[0]) != null);
@@ -825,7 +881,7 @@
       return `<div class="sc"><b>${esc(D)}</b>${d.final ? "" : ' <span class="pill">다음날 대기</span>'}${L.map(([k, r]) => `<div class="row"><span class="pill ok">${typeof k === "number" ? k : JBS[k]}</span>${nlink(r[0], r[1])}<span class="r mu">${r[6] ? `시가 ${pct(ret(r[2], r[3]))} · 고가 ${pct(ret(r[2], r[4]))} · 종가 ${pct(ret(r[2], r[6]))}` : nowR(r[0]) != null ? `지금 ${pct(nowR(r[0]))}` : "다음날 대기"}</span></div>`).join("")}</div>`;
     }).join("");
     return head + `<div class="card"><table><tr><td class="mu">패턴</td><td class="r mu">건수</td><td class="r mu">시가</td><td class="r mu">고가</td><td class="r mu">종가</td><td class="r mu">종가 상승 비율</td></tr>
-      ${rows.map((r) => `<tr${r[0] === "jb" ? ' class="sep"' : ""}><td>${lab(r[0])}</td><td class="r">${r[1]}</td><td class="r">${pct(r[2])}</td><td class="r">${pct(r[3])}</td><td class="r">${pct(r[4])}</td><td class="r">${r[5] == null ? "-" : r[5].toFixed(0) + "%"}</td></tr>`).join("")}</table>
+      ${rows.map((r) => `<tr${r[0] === "jbD" ? ' class="sep"' : ""}><td>${lab(r[0])}</td><td class="r">${r[1]}</td><td class="r">${pct(r[2])}</td><td class="r">${pct(r[3])}</td><td class="r">${pct(r[4])}</td><td class="r">${r[5] == null ? "-" : r[5].toFixed(0) + "%"}</td></tr>`).join("")}</table>
       ${live ? '<div class="sub" style="margin-top:6px">채점 전인 종목은 오늘 현재가로 계산한 <b>장중 잠정치</b>입니다(종가 칸에 포함, 시가·고가는 장 마감 뒤 채움). 18시 이후 확정.</div>' : ""}
       <div class="sub" style="margin-top:6px">${esc(S.score.updated || "")} 기준 · Yahoo 일봉 · 날짜당 패턴별 대금 상위 15종목, 종배는 15:20 기준 후보·조건별 묶음. 건수가 적을 때는 참고만 하세요.</div></div>
       <details class="card" style="margin-top:10px"><summary>최근 기록</summary>${recent || '<div class="mu">없음</div>'}</details>`;

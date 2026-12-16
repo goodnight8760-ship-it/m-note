@@ -32,6 +32,7 @@ const amtOf = new Map(last.s.concat(last.up || []).map((r) => [r[0], r[3]]));
 for (const f of feats) if (f[3] == null && amtOf.has(f[0])) f[3] = Math.round(amtOf.get(f[0]));
 feats.sort((a, b) => b[2] - a[2]);
 const hist = (await readJson("history-data", "history.json")) || { days: {} };
+const prevTop = hist.days[lt.date]?.top; // 오늘 앞서 기록한 탑다운(미국 선물 값 유지용)
 hist.days[lt.date] = {
   t: R.t,
   themes: R.themes.slice(0, 6).map((g) => [g.name, Math.round(g.sum), g.stocks.slice(0, 6).map((s) => [s.code, s.name, s.rate, Math.round(s.amt)])]),
@@ -53,6 +54,23 @@ hist.days[lt.date] = {
     hist.days[lt.date].jbv = 2; // 2 = 2026-12 새 점수(코스닥·대금 배수·위치·과열), 1 = 이전 점수
     hist.days[lt.date].jb = Object.fromEntries(Object.entries(J.groups).map(([k, L]) => [k, L.map((x) => [x.code, x.name, x.rate, Math.round(x.amt), x.score, day.fi?.[x.code]?.[6] ?? null, day.fi?.[x.code]?.[7] ?? null,
       { mk: x.x.mk, vr: q(x.x.vr), pos: q(x.x.pos, 2), wick: q(x.x.wick, 2), g20: q(x.x.gap20), r5: q(x.x.r5), old: x.old, sc: x.sc2 ?? x.score }])]));
+  }
+}
+// 탑다운 종배(시장 → 섹터 → 종목, 상위 3). 미국 선물은 처음 기록할 때(15:40 실행) 값을 고정해서 저녁 재실행에도 유지
+{
+  const fs = await import("node:fs"), vm = await import("node:vm"), load = (f, k) => { const c = { window: {} }; vm.runInNewContext(fs.readFileSync(new URL(`../data/${f}`, import.meta.url), "utf8"), c); return c.window[k] || []; };
+  const kw = load("themekw.js", "THEME_KW").map(([re, th]) => [new RegExp(re), th]);
+  const ev = [...load("events.js", "EVENTS"), ...((await readJson("event-data", "events.json"))?.items || [])];
+  const old = prevTop;
+  let us = old?.mkt?.nq != null ? { nq: old.mkt.nq, es: old.mkt.es } : null;
+  if (!us) { const m = await readJson("market-data", "market.json"), it = m?.night?.items || []; us = { nq: it.find((x) => x.sym === "NQ=F")?.chg ?? null, es: it.find((x) => x.sym === "ES=F")?.chg ?? null }; }
+  const ref = await readJson("ref-data", "ref.json");
+  const T2 = RD.jongbaeTop(day, T, { t: "15:20", ref: ref?.r, us, kw, events: ev });
+  if (T2) {
+    const q1 = (v) => v == null ? null : +(+v).toFixed(2);
+    hist.days[lt.date].top = { t: T2.t, bad: T2.bad, mkt: { k: q1(T2.mkt.k), q: q1(T2.mkt.q), nq: q1(T2.mkt.nq), es: q1(T2.mkt.es) }, themes: T2.themes.map((g) => [g.name, Math.round(g.sum), q1(g.avg)]),
+      picks: T2.picks.map((x) => ({ code: x.code, name: x.name, rate: q1(x.rate), amt: Math.round(x.amt), price: x.price, score: x.score, rank: x.rank, grade: x.grade, th: x.th, it: x.it, bd: x.bd, ev: x.ev })) };
+    (hist.days[lt.date].jb ||= {}).jbD = T2.picks.map((x) => [x.code, x.name, x.rate, Math.round(x.amt), x.score, day.fi?.[x.code]?.[6] ?? null, day.fi?.[x.code]?.[7] ?? null, { grade: x.grade, rank: x.rank }]);
   }
 }
 // 키움 수집 가격으로 일봉 근사(시가는 09:05 이전 첫 값, 고가·저가·종가는 15:35까지) → Yahoo에 없을 때 성적표 대체용

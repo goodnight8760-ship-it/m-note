@@ -230,6 +230,65 @@
     return { t, cand, top40, hasRef: !!ref, upper: uni.filter((x) => x.upper).sort(byAmt),
       groups: { jbT: top40.filter((x) => !x.upper && x.score >= 4), jb: cand, jbB: ok.filter((x) => x.f.both && x.amt >= 100).sort(byAmt).slice(0, 15), jbL: ok.filter((x) => x.f.lead), jbO } };
   }
+  /* ── 탑다운 종배(시장 → 섹터 → 종목) ─────────────────────
+   * 참고: 사용자가 보는 종배 페이지의 운영 원칙(탑다운·시장 먼저·섹터 대장·일정)을 우리 데이터로 옮긴 것. 항목·배점은 우리가 정함.
+   * 대상: 그날 대금 상위 2개 테마의 종목 + 시장 관심을 독차지한 개별주(전체 대금 3위 안, +5%↑). 대금 300억↑, +2% ~ 상한가 미만, ETF 제외.
+   * 점수(최고 8): 지수 양호(코스피·코스닥 둘 다 0%↑) · 미국 선물 양호(나스닥100 선물 0%↑) · 1위 테마 소속 · 테마 동반 강세(평균 +3%↑)
+   *              · 테마 대장(테마 안 대금 1~2위) · 대금 1,000억↑ · 외인·기관 동반 순매수 · 30일 안 관련 일정
+   * 감점(각 −1, 최대 −3): 윗꼬리 40%↑ · 과열(20일선 +30%↑ 또는 5일 +30%↑) · 대금 20일 평균의 10배↑
+   * 상위 3종목(같은 점수는 공동 순위, 최대 5). 최우선 = 1위이면서 4점↑, 후보 = 3점↑, 약함 = 2점↓.
+   * 시장 나쁨(코스피 −1%↓, 코스닥 −1.5%↓, 나스닥100 선물 −0.5%↓ 중 하나) → "종가 매수 쉬고 관심종목만, 다음날 눌림" 표시. */
+  const TOP = { MIN_AMT: 300, MIN_RATE: 2, MAX_RATE: 29.5, THEMES: 2, N: 3, MAXN: 5, BIG: 1000, BAD_K: -1, BAD_Q: -1.5, BAD_US: -0.5 };
+  // 미국 기업·이슈 이름 → 테마(일정 제목 매칭용, THEME_KW 보조)
+  const EV_KW = [[/마이크론|Micron|엔비디아|NVIDIA|Nvidia|TSMC|브로드컴|Broadcom|AMD|ASML|러트닉|반도체/, "반도체"], [/테슬라|Tesla/, "2차전지"], [/비트코인|코인베이스|Coinbase|가상자산|스테이블/, "가상자산"], [/오라클|Oracle|팔란티어|Palantir|마이크로소프트|Microsoft/, "AI·소프트웨어"]];
+  function jongbaeTop(day, themeMap, opt = {}) {
+    const snaps = (day.snaps || []).slice().sort((a, b) => a.t.localeCompare(b.t));
+    if (!snaps.length) return null;
+    const t = opt.t && opt.t < snaps[snaps.length - 1].t ? opt.t : snaps[snaps.length - 1].t;
+    const R = build(day, themeMap, { t });
+    if (!R) return null;
+    const ix = [...snaps].reverse().find((x) => x.t <= t && x.idx)?.idx || {};
+    const mkt = { k: ix.k?.[1] ?? null, q: ix.q?.[1] ?? null, nq: opt.us?.nq ?? null, es: opt.us?.es ?? null };
+    const bad = (mkt.k != null && mkt.k <= TOP.BAD_K) || (mkt.q != null && mkt.q <= TOP.BAD_Q) || (mkt.nq != null && mkt.nq <= TOP.BAD_US);
+    const top = R.themes.slice(0, TOP.THEMES), ref = opt.ref || null, fi = day.fi || {};
+    const D = day.date || "", end = D ? new Date(Date.parse(D) + 30 * 864e5).toISOString().slice(0, 10) : "";
+    const kw = (opt.kw || []).concat(EV_KW);
+    const evs = (opt.events || []).filter((e) => e.date > D && e.date <= end).map((e) => ({ ...e, th: new Set(kw.filter(([re]) => re.test(e.title)).map(([, th]) => th)) }));
+    const ser = series(snaps, toMin(t)), allAmt = [...ser.values()].map((x) => x.pts[x.pts.length - 1]?.amt || 0).sort((a, b) => b - a);
+    const pool = new Map();
+    top.forEach((g, gi) => g.stocks.forEach((x, i) => pool.set(x.code, { g, gi, rank: i })));
+    for (const x of R.solo) if (x.amt >= (allAmt[2] || Infinity) && x.rate >= 5 && !pool.has(x.code)) pool.set(x.code, { g: null, gi: -1, rank: 0 });
+    const out = [];
+    for (const [code, P] of pool) {
+      const st = ser.get(code), p = st?.pts, last = p?.[p.length - 1];
+      if (!last || ETF.test(st.name) || last.amt < TOP.MIN_AMT || last.rate < TOP.MIN_RATE || last.rate >= TOP.MAX_RATE) continue;
+      const px = p.map((x) => x.price).filter(Boolean), hi = Math.max(...px), lo = Math.min(...px), c = last.price, op = px[0];
+      const rf = ref?.[code], f = fi[code], vr = rf && rf[1] > 0 ? last.amt / rf[1] : null;
+      const ev = evs.filter((e) => e.title.includes(st.name) || (P.g && e.th.has(P.g.name)));
+      const it = {
+        idx: mkt.k != null && mkt.q != null && mkt.k >= 0 && mkt.q >= 0,
+        us: mkt.nq != null && mkt.nq >= 0,
+        lead1: P.gi === 0,
+        sync: !!P.g && P.g.avg >= 3,
+        lead: !!P.g && P.rank <= 1,
+        big: last.amt >= TOP.BIG,
+        both: !!(f && f[2] > 0 && f[5] > 0),
+        ev: ev.length > 0,
+      };
+      const bd = {
+        wick: hi > lo && (hi - Math.max(op, c)) / (hi - lo) >= 0.4,
+        hot: !!rf && ((c / ((rf[2] + c) / 20) - 1) * 100 >= 30 || (rf[3] && (c / rf[3] - 1) * 100 >= 30)),
+        vr10: vr != null && vr >= 10,
+      };
+      const plus = Object.values(it).filter(Boolean).length, minus = Math.min(3, Object.values(bd).filter(Boolean).length);
+      out.push({ code, name: st.name, rate: last.rate, amt: last.amt, price: c, score: plus - minus, it, bd, th: P.g?.name || "개별주", ev: ev.slice(0, 3).map((e) => ({ date: e.date, title: e.title })), fnet: f ? f[6] : null, onet: f ? f[7] : null });
+    }
+    out.sort((a, b) => b.score - a.score || b.amt - a.amt);
+    const cut = out[TOP.N - 1]?.score;
+    const picks = out.filter((x, i) => i < TOP.N || (x.score === cut && i < TOP.MAXN));
+    for (const x of picks) { x.rank = 1 + picks.filter((y) => y.score > x.score).length; x.grade = x.rank === 1 && x.score >= 4 ? "최우선" : x.score >= 3 ? "후보" : "약함"; }
+    return { t, mkt, bad, themes: top.map((g) => ({ name: g.name, sum: g.sum, avg: g.avg })), picks };
+  }
   function minToT(m) { return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"); }
 
   /* ── 수급 패턴 4가지 ─────────────────────────────────────
@@ -359,5 +418,5 @@
     return out;
   }
 
-  G.Radar = { alerts, build, patterns, judge, series, fixMap, setOwn, themeOf, rotation, jongbae, jbScore, JB, T40, own: () => OWN, NAMES, C, P, toMin, minToT };
+  G.Radar = { alerts, build, patterns, judge, series, fixMap, setOwn, themeOf, rotation, jongbae, jongbaeTop, jbScore, JB, TOP, T40, own: () => OWN, NAMES, C, P, toMin, minToT };
 })(typeof window !== "undefined" ? window : globalThis);

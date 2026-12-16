@@ -5,7 +5,7 @@ import { readJson } from "./lib.mjs";
 import { jbRows } from "./score.mjs";
 
 export const COST = 0.2;
-const SETS = { jb: ["jb"], all: ["jb", "jbB", "jbN", "jbL", "jbO"], old: ["jbO"] };
+const SETS = { jb: ["jb"], all: ["jb", "jbB", "jbN", "jbL", "jbO", "jbT", "jbD"], old: ["jbO"], top: ["jbD"], t40: ["jbT"] };
 // [키, 이름, {tp 목표%, sl 손절%, gap 시가가 이 % 이하면 시가 매도, exit 청산 시각}]
 export const RULES = [
   ["open", "시가 매도", { exit: "0900" }],
@@ -83,7 +83,7 @@ export async function simAll(scores) {
     return { key, name, n, win: n ? +(w / n * 100).toFixed(1) : null, avg: n ? +(v.reduce((a, b) => a + b, 0) / n).toFixed(2) : null,
       tot: +v.reduce((a, b) => a + b, 0).toFixed(1), worst: n ? +Math.min(...v).toFixed(2) : null };
   });
-  scores.sim = { cost: COST, days: [...new Set(trades.all.map((t) => t.d))].sort(), jb: sum(trades.jb), old: sum(trades.old), all: sum(trades.all),
+  scores.sim = { cost: COST, days: [...new Set(trades.all.map((t) => t.d))].sort(), jb: sum(trades.jb), old: sum(trades.old), top: sum(trades.top), t40: sum(trades.t40), all: sum(trades.all),
     trades: trades.all.slice(-60).map((t) => [t.d, t.code, t.name, ...RULES.map(([k]) => t.res[k] == null ? null : +t.res[k].toFixed(2))]) };
   console.log("매도 시뮬:", files.length, "일,", trades.all.length, "건");
   return scores;
