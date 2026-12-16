@@ -58,7 +58,7 @@ export async function scoreAll(hist, prev) {
     for (const k of KEYS_JB) for (const x of hist.days[D].jb?.[k] || []) {
       const sv = hist.days[D].jbv || 1, e = x[7] || {};
       const f = F[x[0]] ||= { rate: x[2], amt: x[3], f: x[5] ?? null, o: x[6] ?? null, sv };
-      if (e.sc != null) f.sc ??= e.sc; else if (k === "jbO") f.old ??= x[4]; else f.sc ??= x[4] ?? null;
+      if (e.sc != null) f.sc ??= e.sc; else if (k === "jbO") f.old ??= x[4]; else if (k === "jbT") f.t40 ??= x[4]; else if (k === "jbD") f.top ??= x[4]; else f.sc ??= x[4] ?? null;
       if (e.old != null) f.old ??= e.old;
       if (sv === 1 && f.old == null) f.old = f.sc;
       for (const key of ["vr", "pos", "wick", "g20", "r5"]) if (e[key] != null && f[key] == null) f[key] = e[key];

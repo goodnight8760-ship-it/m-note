@@ -53,7 +53,7 @@ hist.days[lt.date] = {
   if (J) {
     hist.days[lt.date].jbv = 2; // 2 = 2026-12 새 점수(코스닥·대금 배수·위치·과열), 1 = 이전 점수
     hist.days[lt.date].jb = Object.fromEntries(Object.entries(J.groups).map(([k, L]) => [k, L.map((x) => [x.code, x.name, x.rate, Math.round(x.amt), x.score, day.fi?.[x.code]?.[6] ?? null, day.fi?.[x.code]?.[7] ?? null,
-      { mk: x.x.mk, vr: q(x.x.vr), pos: q(x.x.pos, 2), wick: q(x.x.wick, 2), g20: q(x.x.gap20), r5: q(x.x.r5), old: x.old, sc: x.sc2 ?? x.score }])]));
+      x.x ? { mk: x.x.mk, vr: q(x.x.vr), pos: q(x.x.pos, 2), wick: q(x.x.wick, 2), g20: q(x.x.gap20), r5: q(x.x.r5), old: x.old, sc: x.sc2 ?? x.score } : { t40: x.f || null }])]));
   }
 }
 // 탑다운 종배(시장 → 섹터 → 종목, 상위 3). 미국 선물은 처음 기록할 때(15:40 실행) 값을 고정해서 저녁 재실행에도 유지
