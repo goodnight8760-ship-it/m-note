@@ -1,5 +1,5 @@
 // 종배 점수용 기준값(매일 아침 1번): 전 종목 Yahoo 일봉 → ref-data/ref.json
-// r[code] = [시장 KS/KQ, 20일 평균 거래대금(억), 최근 19일 종가 합, 5거래일 전 종가]
+// r[code] = [시장 KS/KQ, 20일 평균 거래대금(억), 최근 19일 종가 합, 5거래일 전 종가, 1·2·3거래일 전 종가]
 // 장중엔 오늘 값과 합쳐서: 대금 배수 = 오늘 대금 / 20일 평균, 20일선 = (19일 합 + 현재가)/20, 5일 상승률 = 현재가 / 5일 전 종가
 import { pushFiles, readJson, kstNow, kstStr } from "./lib.mjs";
 
@@ -37,7 +37,7 @@ await Promise.all(Array.from({ length: 8 }, async () => {
         const B = res.timestamp.map((t, i) => [day(t), Q.close[i], Q.volume[i]]).filter((b) => b[1] != null && b[2] != null && b[0] < today);
         if (B.length < 21) break;
         const a20 = B.slice(-20).reduce((s, b) => s + b[1] * b[2], 0) / 20 / 1e8, s19 = B.slice(-19).reduce((s, b) => s + b[1], 0);
-        out[code] = [mk, +a20.toFixed(1), Math.round(s19), B[B.length - 5][1]];
+        out[code] = [mk, +a20.toFixed(1), Math.round(s19), B[B.length - 5][1], B[B.length - 1][1], B[B.length - 2][1], B[B.length - 3][1]];
         break;
       } catch { /* 다음 시장 */ }
     }

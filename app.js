@@ -646,29 +646,66 @@
       <div><div class="sh"><h2>기관</h2><span class="r sub">순${side === "buy" ? "매수" : "매도"} 금액순</span></div><div class="card">${list(O)}</div></div></div>
       <div class="sub" style="margin-top:8px">${esc(S.day.fiT || "")} 기준 · 키움 장중 투자자별 매매(ETF 제외). 외국인은 거래소 집계, 기관은 증권사 잠정 집계라 장 마감 뒤 확정치와 다를 수 있습니다.</div>`;
   }
-  const JBN = { jb: "종배 후보(새 점수 4점↑)", jbB: "외인·기관 동반 순매수", jbN: "고가 −1% 이내 마감(이전 묶음)", jbL: "주도테마 대장", jbO: "이전 방식 점수(3점↑)" };
+  const JBN = { jbT: "대금 상위40 · 4항목 4점", jb: "종배 후보(새 점수 4점↑)", jbB: "외인·기관 동반 순매수", jbN: "고가 −1% 이내 마감(이전 묶음)", jbL: "주도테마 대장", jbO: "이전 방식 점수(3점↑)" };
   // 새 점수(v2) 이전 날짜의 jb 는 이전 방식 점수 → jbO 로 봄 (tools/score.mjs jbRows 와 같음)
   const jbRows = (d, k) => d.v === 2 ? d[k] || [] : k === "jb" ? [] : k === "jbO" ? (d.jbO?.length ? d.jbO : d.jb || []) : d[k] || [];
-  const JBS = { jb: "종배", jbB: "동반", jbN: "고가", jbL: "대장", jbO: "이전" };
+  const JBS = { jbT: "상위40", jb: "종배", jbB: "동반", jbN: "고가", jbL: "대장", jbO: "이전" };
   const r1 = (v) => Math.abs(v) < 10 ? (+v).toFixed(1) : Math.round(v).toLocaleString();
+  // 시장 판단: 나스닥 선물 −1% 이하 → 비중 절반 · 관심종목만 (1년: 선물 −1% 이하인 밤 → 다음날 코스피 시가 평균 −1.8%, 상관 0.61)
+  function jbMarket() {
+    const M = S.mkt?.items || [], nq = M.find((x) => x.sym === "NQ=F"), es = M.find((x) => x.sym === "ES=F");
+    const bad = nq && nq.chg <= -1;
+    const v = !nq ? ["pill", "선물 시세 대기"] : bad ? ["pill hot", "비중 절반 · 관심종목만"] : ["pill ok", "정상 진행"];
+    return `<div class="jbm"><span class="${v[0]}">${v[1]}</span>
+      ${nq ? `<span>나스닥 선물 ${pct(nq.chg)}</span>` : ""}${es ? `<span>S&amp;P 선물 ${pct(es.chg)}</span>` : ""}
+      <span class="sub">${esc(S.mkt?.updated || "")} 지연 시세 · 나스닥 선물 −1% 이하면 종배 비중 절반 또는 관심종목만 걸고 다음날 눌림 매수</span></div>`;
+  }
+  // 장 분위기: 확정된 날의 종배 묶음(상위40 4점 → 없으면 종배 후보)을 규칙대로 팔았다면 날짜별 평균
+  // 규칙 = 다음날 시가 +2%↑ 시가 매도 · 장중 +2% 찍으면 +2% · 못 찍으면 종가, 비용 0.25%
+  function jbMood() {
+    once("score", "history-data", "scores.json", { days: {} });
+    const D = S.score?.days || {}, out = [];
+    for (const d of Object.keys(D).sort()) {
+      const L = (jbRows(D[d], "jbT").length ? jbRows(D[d], "jbT") : jbRows(D[d], "jb").length ? jbRows(D[d], "jb") : jbRows(D[d], "jbO")).filter((r) => r[2] && r[3] && r[7]);
+      if (!L.length) continue;
+      const pn = L.map((r) => { const o = (r[3] / r[2] - 1) * 100, h = (r[4] / r[2] - 1) * 100, c = (r[6] / r[2] - 1) * 100; return (o >= 2 ? o : h >= 2 ? 2 : c) - 0.25; });
+      out.push([d, pn.reduce((a, b) => a + b, 0) / pn.length, L.filter((r) => r[4] / r[2] >= 1.02).length / L.length * 100]);
+    }
+    const W = out.slice(-20);
+    if (!W.length) return "";
+    const m = W.reduce((a, b) => a + b[1], 0) / W.length, hit = W.reduce((a, b) => a + b[2], 0) / W.length;
+    return `<div class="jbmood"><div class="sub">장 분위기 · 최근 ${W.length}일 종배 성적 (빨강 = 다음날 번 날, 파랑 = 잃은 날)</div>
+      <div class="bars">${W.map(([d, v]) => `<i class="${v > 0 ? "u" : "d"}" style="height:${Math.min(Math.abs(v) * 7, 22).toFixed(0)}px" title="${esc(fmtD(d))} ${v.toFixed(2)}%"></i>`).join("")}</div>
+      <div class="sub">평균 규칙수익 ${pct(m)} · 다음날 +2% 터치 ${hit.toFixed(0)}%${W.length < 10 ? " · 아직 날짜가 적어 참고만" : ""}. 1년 검증에서 이 값으로 다음날을 맞히진 못했습니다(요즘 종배가 먹히는 장인지 보는 용도).</div></div>`;
+  }
   function jbCard() {
     if (!S.follow) return "";
     const lt = snaps().slice(-1)[0]?.t || "";
-    if (lt < "14:30") return `<div class="card jbc"><h3>오늘 종배 후보</h3><div class="mu">14:30부터 계산하고 15:20 기준으로 굳힙니다.</div></div>`;
+    const top = `<h3>오늘 종배 후보</h3>${jbMarket()}${jbMood()}`;
+    if (lt < "14:30") return `<div class="card jbc">${top}<div class="mu">후보는 14:30부터 계산하고 15:20 기준으로 굳힙니다.</div></div>`;
     once("ref", "ref-data", "ref.json", { r: null });
-    if (!S.ref) return "";
+    if (!S.ref) return `<div class="card jbc">${top}</div>`;
     const J = Radar.jongbae(S.day, S.themes, { t: "15:20", ref: S.ref.r });
-    if (!J) return "";
+    if (!J) return `<div class="card jbc">${top}</div>`;
     const tag = (on, txt, cls = "ok") => on ? `<span class="pill ${cls}">${txt}</span>` : "";
+    const H = Radar.T40.HIT;
+    const t40 = J.top40.filter((x) => x.upper || x.score >= 3).sort((a, b) => a.upper - b.upper || b.score - a.score || b.amt - a.amt).map((x) => `<div class="jbr${x.upper ? " lu" : ""}"><b class="sc num${x.score >= 4 && !x.upper ? " s4" : ""}">${x.upper ? "上" : x.score}</b>
+      <div><div>${nlink(x.code, x.name)}${newsIcon(x.name)} ${pct(x.rate, 1)} <span class="mu num">${won(x.amt)}</span>${x.th ? ` <span class="mu">· ${esc(x.th)}</span>` : ""}
+        <span class="sub">${x.upper ? "상한가 · 종가 매수 어려움" : `다음날 +2% 터치 ${H[x.score]}%`}</span></div>
+      <div class="tg2">${tag(x.f.r5, "상승 5%")}${tag(x.f.r10, "상승 10%")}${tag(x.f.v2, "대금 2배")}${tag(x.f.tr, x.f.trEst ? "20일선 위" : "단기추세")}</div></div></div>`).join("");
     const rows = J.cand.map((x) => `<div class="jbr"><b class="sc num">${x.score}</b>
       <div><div>${nlink(x.code, x.name)}${newsIcon(x.name)} ${pct(x.rate, 1)} <span class="mu num">${won(x.amt)}</span>${x.th ? ` <span class="mu">· ${esc(x.th)}</span>` : ""}</div>
       <div class="tg2">${tag(x.f.kq, "코스닥")}${tag(x.f.vr, `대금 ${x.x.vr?.toFixed(1)}배`)}${tag(x.f.mid, "등락 5~20%")}${tag(x.f.low, `종가 위치 ${Math.round(x.x.pos * 100)}%`)}${tag(x.f.wick, "윗꼬리")}${tag(x.f.hiC, "고가 마감 −2", "hot")}${tag(x.f.vr10, "대금 10배↑ −2", "hot")}${tag(x.f.hot, "과열 −2", "hot")}
         ${tag(x.f.both, `외인·기관 동반${x.fnet != null ? ` (${r1(x.fnet)} / ${r1(x.onet)}억)` : ""}`, "")}${tag(x.f.p1, "패턴1", "")}${tag(x.f.p4, "패턴4", "")}${tag(x.f.lead, "테마 대장", "")}</div></div></div>`).join("");
-    return `<div class="card jbc"><h3>오늘 종배 후보 <span class="sub">${esc(J.t)} 기준 · 새 점수 4점↑</span></h3>
-      ${S.ref.r ? "" : '<div class="mu" style="margin-bottom:6px">아침 기준값(ref-data)을 아직 못 받아 코스닥·대금 배수·과열을 빼고 계산했습니다.</div>'}
+    return `<div class="card jbc">${top}
+      <div class="jbh">대금 상위 40 · 4항목 점수 <span class="sub">${esc(J.t)} 기준 · 3점↑와 상한가만 표시</span></div>
+      ${S.ref.r ? "" : '<div class="mu" style="margin-bottom:6px">아침 기준값(ref-data)을 아직 못 받아 대금 2배·단기추세를 빼고 계산했습니다.</div>'}
+      ${t40 || '<div class="mu" style="padding:8px 0">3점 이상 종목이 없습니다</div>'}
+      <div class="sub" style="margin-top:6px">점수 = 상승 5% · 상승 10% · 대금 20일 평균 2배 · 단기추세(20일선 위 + 최근 3일 중 2일 상승) 각 1점. 1년(1~8월, 9~12월) 두 기간 모두 일관되게 좋았던 것만 넣었습니다. 점수가 높을수록 다음날 +2% 터치 확률은 오르지만(9~12월 45% → 71%) 평균 수익은 0 근처라 손절을 같이 지켜야 합니다. 뉴스·테마 급락은 못 잡습니다.</div>
+      <details class="jbold"><summary>기존 점수(코스닥·대금 배수·종가 위치) 4점↑ ${J.cand.length}종목</summary>
       ${rows || '<div class="mu" style="padding:8px 0">조건에 맞는 종목이 없습니다</div>'}
       ${J.upper.length ? `<div class="sub" style="margin-top:6px">상한가 ${J.upper.length}종목(${J.upper.slice(0, 5).map((x) => esc(x.name)).join(", ")}${J.upper.length > 5 ? " 등" : ""})은 종배 제외(급등은 뉴스 보고 판단).</div>` : ""}
-      <div class="sub" style="margin-top:6px">4점↑만 표시 · <b style="color:var(--up)">빨간 꼬리표</b>가 붙은 종목은 피하기 · 다음날 오전에 오르면 팔고 11시 전 정리. 회색 꼬리표는 참고만(점수 미반영). 점수 기준은 아래 검증 자료에.</div></div>`;
+      <div class="sub" style="margin-top:6px"><b style="color:var(--up)">빨간 꼬리표</b>가 붙은 종목은 피하기 · 회색 꼬리표는 참고만(점수 미반영). 1년 검증에서 거래대금 큰 추세주에는 '고가 마감 감점'이 맞지 않았습니다(시기에 따라 바뀜).</div></details></div>`;
   }
   function pattern() {
     if (!snaps().length) return noData();

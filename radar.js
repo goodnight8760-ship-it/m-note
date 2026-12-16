@@ -182,6 +182,17 @@
       hiC: x.pos >= 0.97, vr10: x.vr != null && x.vr >= 10, hot: (x.gap20 != null && x.gap20 >= 30) || (x.r5 != null && x.r5 >= 30) };
     return { f, score: (f.kq ? 2 : 0) + (f.vr ? 2 : 0) + (f.mid ? 1 : 0) + (f.low ? 1 : 0) + (f.wick ? 1 : 0) - (f.hiC ? 2 : 0) - (f.vr10 ? 2 : 0) - (f.hot ? 2 : 0) };
   }
+  /* 대금 상위 40 · 4항목 점수(2026-12-16, 네이버 일봉 1년 검증: 1~8월·9~12월 두 기간 모두 일관된 항목만)
+   *   매일 '오른 종목' 중 거래대금 상위 40 → 상승 5%↑ · 상승 10%↑ · 대금 20일 평균 2배↑ · 단기추세(20일선 위 + 최근 3일 중 2일↑ 상승) 각 1점.
+   *   9~12월 상한가 제외 다음날 +2% 터치: 0점 45% · 1점 57% · 2점 65% · 3점 65% · 4점 71%. 평균 수익은 0 근처(못 찍은 날 손실이 큼).
+   *   상한가(29%↑)는 수익 대부분을 차지하지만 종가 매수가 어려워 따로 표시. */
+  const T40 = { N: 40, LU: 29, HIT: { 0: 45, 1: 57, 2: 65, 3: 65, 4: 71 } };
+  function t40Score(rate, amt, c, rf) {
+    const m20 = rf ? (rf[2] + c) / 20 : null;
+    const up3 = rf && rf[4] != null && rf[5] != null && rf[6] != null ? (rate > 0) + (rf[4] > rf[5]) + (rf[5] > rf[6]) : null;
+    const f = { r5: rate >= 5, r10: rate >= 10, v2: !!(rf && rf[1] > 0 && amt / rf[1] >= 2), tr: m20 != null && c > m20 && (up3 == null ? true : up3 >= 2), trEst: up3 == null };
+    return { f, s: f.r5 + f.r10 + f.v2 + f.tr };
+  }
   function jongbae(day, themeMap, opt = {}) {
     const snaps = (day.snaps || []).slice().sort((a, b) => a.t.localeCompare(b.t));
     if (!snaps.length) return null;
@@ -192,9 +203,13 @@
     const P1 = new Set(R.patterns[1].map((x) => x.code)), P4 = new Set(R.patterns[4].map((x) => x.code));
     const lead = new Set(R.themes.slice(0, 5).map((g) => g.stocks[0]?.code).filter(Boolean));
     const thOf = new Map(); for (const g of R.themes) for (const x of g.stocks) thOf.set(x.code, g.name);
-    const fi = day.fi || {}, uni = [];
+    const fi = day.fi || {}, uni = [], rise = [];
     for (const st of series(snaps, toMin(t)).values()) {
       const p = st.pts, last = p[p.length - 1];
+      if (last && !ETF.test(st.name) && last.rate > 0 && last.price) {
+        const T = t40Score(last.rate, last.amt, last.price, ref?.[st.code]);
+        rise.push({ code: st.code, name: st.name, rate: last.rate, amt: last.amt, score: T.s, f: T.f, upper: last.rate >= T40.LU, th: thOf.get(st.code) || null });
+      }
       if (!last || ETF.test(st.name) || last.amt < JB.MIN_AMT || last.rate < JB.MIN_RATE) continue;
       const px = p.map((x) => x.price).filter(Boolean), hi = Math.max(...px), lo = Math.min(...px), c = last.price;
       const op = (p.find((x) => x.price) || p[0]).price, f = fi[st.code];
@@ -211,8 +226,9 @@
     const byAmt = (a, b) => b.amt - a.amt, ok = uni.filter((x) => !x.upper);
     const cand = ok.filter((x) => x.score >= JB.PASS).sort((a, b) => b.score - a.score || byAmt(a, b)).slice(0, JB.MAX);
     const jbO = uni.filter((x) => x.old >= JB.OLD.PASS).sort((a, b) => b.old - a.old || byAmt(a, b)).slice(0, JB.MAX).map((x) => ({ ...x, score: x.old, sc2: x.score }));
-    return { t, cand, hasRef: !!ref, upper: uni.filter((x) => x.upper).sort(byAmt),
-      groups: { jb: cand, jbB: ok.filter((x) => x.f.both && x.amt >= 100).sort(byAmt).slice(0, 15), jbL: ok.filter((x) => x.f.lead), jbO } };
+    const top40 = rise.sort(byAmt).slice(0, T40.N);
+    return { t, cand, top40, hasRef: !!ref, upper: uni.filter((x) => x.upper).sort(byAmt),
+      groups: { jbT: top40.filter((x) => !x.upper && x.score >= 4), jb: cand, jbB: ok.filter((x) => x.f.both && x.amt >= 100).sort(byAmt).slice(0, 15), jbL: ok.filter((x) => x.f.lead), jbO } };
   }
   function minToT(m) { return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"); }
 
@@ -343,5 +359,5 @@
     return out;
   }
 
-  G.Radar = { alerts, build, patterns, judge, series, fixMap, setOwn, themeOf, rotation, jongbae, jbScore, JB, own: () => OWN, NAMES, C, P, toMin, minToT };
+  G.Radar = { alerts, build, patterns, judge, series, fixMap, setOwn, themeOf, rotation, jongbae, jbScore, JB, T40, own: () => OWN, NAMES, C, P, toMin, minToT };
 })(typeof window !== "undefined" ? window : globalThis);
