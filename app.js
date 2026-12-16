@@ -763,12 +763,42 @@
       ${J.upper.length ? `<div class="sub" style="margin-top:6px">상한가 ${J.upper.length}종목(${J.upper.slice(0, 5).map((x) => esc(x.name)).join(", ")}${J.upper.length > 5 ? " 등" : ""})은 종배 제외(급등은 뉴스 보고 판단).</div>` : ""}
       <div class="sub" style="margin-top:6px"><b style="color:var(--up)">빨간 꼬리표</b>가 붙은 종목은 피하기 · 회색 꼬리표는 참고만(점수 미반영). 1년 검증에서 거래대금 큰 추세주에는 '고가 마감 감점'이 맞지 않았습니다(시기에 따라 바뀜).</div></details></div>`;
   }
+  // 새 종배 기준 승률표: data/jbstats.js(1년 역추적) + 사이트 실전 누적(scores.json 의 jbT)
+  function jbWin() {
+    const W = window.JB_STATS;
+    if (!W) return "";
+    const P = S.jwP || "all", PN = { all: "1년 전체", A: "1~8월 상승장", B: "9~12월 조정장", R: "최근 20일" };
+    setTimeout(() => document.querySelectorAll("[data-jwp]").forEach((b) => b.onclick = () => { S.jwP = b.dataset.jwp; render(); }));
+    const n2 = (v) => v == null ? "-" : `<span class="${v > 0 ? "up" : v < 0 ? "dn" : ""}">${v > 0 ? "+" : ""}${v.toFixed(2)}</span>`;
+    const wr = (v, base) => `<b class="${v >= base + 3 ? "up" : v <= base - 3 ? "dn" : ""}">${v}%</b>`;
+    const all = W.score[P].all, b = all[1], b2 = all[2];
+    const row = (lbl, r, cls = "") => r ? `<tr class="${cls}"><td>${lbl}</td><td class="r num">${r[0].toLocaleString()}</td><td class="r num">${wr(r[1], b)}</td><td class="r num">${wr(r[2], b2)}</td><td class="r num">${r[3]}%</td><td class="r num">${n2(r[4])}</td><td class="r num">${n2(r[6])}</td><td class="r num">${n2(r[7])}</td></tr>` : "";
+    const head = `<tr class="th"><td></td><td class="r">건수</td><td class="r">승률</td><td class="r">+2% 터치</td><td class="r">+3% 터치</td><td class="r">시가</td><td class="r">종가</td><td class="r">규칙수익</td></tr>`;
+    // 실전 누적: 사이트가 매일 15:20에 고른 4점(jbT) 다음날 결과
+    once("score", "history-data", "scores.json", { days: {} });
+    const L = Object.values(S.score?.days || {}).flatMap((d) => d.jbT || []).filter((r) => r[2] && r[3] && r[7]);
+    const live = L.length ? (() => { const q = (a, c) => (a / c - 1) * 100, o = L.map((r) => q(r[3], r[2])), h = L.map((r) => q(r[4], r[2])), c = L.map((r) => q(r[6], r[2]));
+      const m = (v) => v.reduce((a, x) => a + x, 0) / v.length, pn = L.map((r, i) => (o[i] >= 2 ? o[i] : h[i] >= 2 ? 2 : c[i]) - 0.25);
+      return [L.length, Math.round(c.filter((v) => v > 0).length / L.length * 100), Math.round(h.filter((v) => v >= 2).length / L.length * 100), Math.round(h.filter((v) => v >= 3).length / L.length * 100), m(o), m(h), m(c), m(pn)]; })() : null;
+    const IT = [["C_상승5", "상승 5%↑"], ["C_상승10", "상승 10%↑"], ["C_거래량2배", "거래량 2배↑"], ["C_단기추세", "단기추세"], ["C_신고가", "60일 신고가"], ["C_고가권", "고가권 마감(90%↑)"], ["C_윗꼬리작음", "윗꼬리 1% 미만"], ["C_정배열", "정배열"], ["C_섹터강세", "업종 평균 +1.5%↑"], ["N_과열", "과열(20일선 +30%↑)"], ["N_역배열", "역배열"]];
+    return `<div class="sh"><h2>새 종배 기준 승률표</h2><span class="sub">대금 상위 40 · 4항목 점수 · 그날 종가에 샀다면 다음날 결과</span></div>
+      <div class="card jbw"><div style="margin-bottom:8px"><span class="seg">${Object.entries(PN).map(([k, v]) => `<button data-jwp="${k}" class="${k === P ? "on" : ""}">${v}</button>`).join("")}</span></div>
+      <div class="scroll"><table class="wt">${head}
+        ${["0", "1", "2", "3", "4"].map((k) => row(k + "점", W.score[P][k], k === "4" ? "hl" : "")).join("")}
+        ${row("3점 이상", W.score[P]["3+"], "sep")}${row("상한가(따로)", W.lu[P], "mu")}${row("전체(상한가 제외)", all, "sep")}
+        ${live ? row(`실전 누적 4점 (사이트 기록)`, live, "sep hl") : ""}</table></div>
+      <div class="sub" style="margin:8px 0 12px">승률 = 다음날 종가가 오늘 종가보다 높음 · 터치 = 다음날 장중 고가가 +2%/+3% 이상 · 시가·종가 = 평균(%) · 규칙수익 = 시가 +2%↑면 시가, 아니면 장중 +2%, 못 찍으면 종가 매도, 비용 0.25% 차감. ${PN[P]}: ${esc(W.range[0])}~${esc(W.range[1])} 중 해당 기간, 매일 오른 종목 거래대금 상위 40.${live ? "" : " 실전 누적 줄은 내일부터 생깁니다."}</div>
+      <div class="g2"><div><b style="font-size:13px">항목별 (상한가 제외, 그 항목이 있을 때)</b><div class="scroll"><table class="wt">${head}${IT.map(([k, v]) => row(v, W.item[P][k])).join("")}</table></div></div>
+      <div><b style="font-size:13px">4점 + 추가 조건</b><div class="scroll"><table class="wt">${head}${Object.entries(W.combo[P] || {}).map(([k, r]) => row(k, r)).join("")}</table></div></div></div>
+      <div class="jbx" style="margin-top:10px"><b>읽는 법:</b> 점수가 높을수록 다음날 <b>장중에 +2~3%를 찍을 확률은 오르지만</b>(4점 약 70%), 종가까지 들고 가면 오히려 진 날이 많습니다(4점 승률 약 40%, 종가 평균 −1%대). 4점 종목은 <b>다음날 오전 강할 때 파는 종목</b>이지 들고 가는 종목이 아닙니다. 빨강/파랑 숫자는 전체 평균보다 3%p 이상 높음/낮음. 같은 데이터로 고르고 시험한 결과라 실제는 더 약할 수 있고, 건수가 적은 칸은 참고만 하세요.</div></div>`;
+  }
   function pattern() {
     if (!snaps().length) return noData();
     const sn = snaps(), i = S.follow ? sn.length - 1 : Math.min(S.tIdx ?? sn.length - 1, sn.length - 1), t = sn[i].t, P = Radar.patterns(sn, t);
     setTimeout(() => { const d = document.getElementById("vx"); if (d) d.ontoggle = () => { S.vOpen = d.open; }; });
     return `<div class="sh rdh"><div><small>MONEY FLOW PATTERN</small><h2>${fmtD(S.day.date)} 수급 패턴</h2></div></div>
       ${topCard()}${jbCard()}
+      ${jbWin()}
       <div class="tl"><input type="range" id="tr" min="0" max="${sn.length - 1}" value="${i}" aria-label="시각"><span class="t" id="tl">${esc(t)}</span>${S.follow ? '<span class="pill hot">실시간</span>' : '<span class="pill">다시보기</span>'}</div>
       ${sn[0].t > "09:10" ? `<div class="card" style="background:var(--hl);margin-bottom:10px">오늘 수집이 <b>${esc(sn[0].t)}</b>부터라 오전 기록이 없습니다. 수급 패턴은 장 시작(09:00)부터 쌓인 기록으로 판정하므로 오늘은 나오지 않을 수 있습니다. 내일은 장 시작 전에 수집기를 켜 두세요.</div>` : ""}
       <p class="desc">${S.day.fi ? `외인·기관 = 키움 장중 집계(${esc(S.day.fiT || "")} 기준, 기관은 잠정치). ` : ""}선 = 누적 순유입 추정(억). 세로선 = 10:30 · 13:00 · 14:50. 2·3번은 15:00 이후, 4번은 오후 기록이 10개 이상 쌓여야 판정합니다.</p>
