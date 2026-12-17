@@ -62,14 +62,15 @@ hist.days[lt.date] = {
   const kw = load("themekw.js", "THEME_KW").map(([re, th]) => [new RegExp(re), th]);
   const ev = [...load("events.js", "EVENTS"), ...((await readJson("event-data", "events.json"))?.items || [])];
   const old = prevTop;
+  const mk = await readJson("market-data", "market.json"), ks = mk?.items?.find((x) => x.sym === "^KS11");
   let us = old?.mkt?.nq != null ? { nq: old.mkt.nq, es: old.mkt.es } : null;
-  if (!us) { const m = await readJson("market-data", "market.json"), it = m?.night?.items || []; us = { nq: it.find((x) => x.sym === "NQ=F")?.chg ?? null, es: it.find((x) => x.sym === "ES=F")?.chg ?? null }; }
+  if (!us) { const it = mk?.night?.items || []; us = { nq: it.find((x) => x.sym === "NQ=F")?.chg ?? null, es: it.find((x) => x.sym === "ES=F")?.chg ?? null }; }
   const ref = await readJson("ref-data", "ref.json");
-  const T2 = RD.jongbaeTop(day, T, { t: "15:20", ref: ref?.r, us, kw, events: ev });
+  const T2 = RD.jongbaeTop(day, T, { t: "15:20", ref: ref?.r, us, kw, events: ev, kpts: ks?.pts });
   if (T2) {
     const q1 = (v) => v == null ? null : +(+v).toFixed(2);
-    hist.days[lt.date].top = { t: T2.t, bad: T2.bad, mkt: { k: q1(T2.mkt.k), q: q1(T2.mkt.q), nq: q1(T2.mkt.nq), es: q1(T2.mkt.es) }, themes: T2.themes.map((g) => [g.name, Math.round(g.sum), q1(g.avg)]),
-      picks: T2.picks.map((x) => ({ code: x.code, name: x.name, rate: q1(x.rate), amt: Math.round(x.amt), price: x.price, score: x.score, rank: x.rank, grade: x.grade, th: x.th, it: x.it, bd: x.bd, ev: x.ev })) };
+    hist.days[lt.date].top = { v: 2, t: T2.t, bad: T2.bad, why: T2.why, m: T2.m, mkt: { k: q1(T2.mkt.k), q: q1(T2.mkt.q), kc: q1(T2.mkt.kc), ko: q1(T2.mkt.ko), f: T2.mkt.f, o: T2.mkt.o, nq: q1(T2.mkt.nq), es: q1(T2.mkt.es) }, themes: T2.themes.map((g) => [g.name, Math.round(g.sum), q1(g.avg)]),
+      picks: T2.picks.map((x) => ({ code: x.code, name: x.name, rate: q1(x.rate), amt: Math.round(x.amt), price: x.price, score: x.score, rank: x.rank, grade: x.grade, th: x.th, inRank: x.inRank, hiGap: q1(x.hiGap), am: q1(x.am), both: x.both, it: x.it, bd: x.bd, ev: x.ev })) };
     (hist.days[lt.date].jb ||= {}).jbD = T2.picks.map((x) => [x.code, x.name, x.rate, Math.round(x.amt), x.score, day.fi?.[x.code]?.[6] ?? null, day.fi?.[x.code]?.[7] ?? null, { grade: x.grade, rank: x.rank }]);
   }
 }

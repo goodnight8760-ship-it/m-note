@@ -679,7 +679,7 @@
       <div class="sub">평균 규칙수익 ${pct(m)} · 다음날 +2% 터치 ${hit.toFixed(0)}%${W.length < 10 ? " · 아직 날짜가 적어 참고만" : ""}. 1년 검증에서 이 값으로 다음날을 맞히진 못했습니다(요즘 종배가 먹히는 장인지 보는 용도).</div></div>`;
   }
   // ══ 탑다운 종배(시장 → 섹터 → 종목, 상위 3) ══
-  const TOPIT = [["idx", "지수 양호"], ["us", "美 선물 양호"], ["lead1", "1위 테마"], ["sync", "테마 동반 강세"], ["lead", "테마 대장"], ["big", "대금 1,000억↑"], ["both", "외인·기관 동반"], ["ev", "관련 일정"]];
+  const TOPIT = [["kUp", "코스피 종가≥시가"], ["dual", "시장 쌍끌이"], ["us", "美 선물 양호"], ["lead1", "상위 2 테마"], ["rk", "테마 안 등락 1~2위"], ["strong", "+5%↑"], ["near", "강한 마감"], ["am", "장초반 유입"]];
   const TOPBD = [["wick", "윗꼬리"], ["hot", "과열"], ["vr10", "대금 10배↑"]];
   const GRADE = { "최우선": "g1", "후보": "g2", "약함": "g3" };
   // NXT 애프터: 15:30 정규장 종가 대비 넥스트 최신가 (%)
@@ -698,29 +698,30 @@
     if (!S.day || !S.ref) return "";
     const D = S.day.date, lt = snaps().slice(-1)[0]?.t || "", saved = S.hist?.days?.[D]?.top;
     const head = `<div class="sh"><h2>탑다운 종배</h2><span class="sub">시장 → 섹터 → 종목 · 상위 3종목</span></div>`;
-    let T = null;
-    if (saved) T = { ...saved, themes: saved.themes.map(([name, sum, avg]) => ({ name, sum, avg })) };
-    else if (S.follow && lt >= "14:30") {
-      const it = S.mkt?.night?.items || [], g = (sym) => it.find((x) => x.sym === sym)?.chg ?? null;
-      T = Radar.jongbaeTop(S.day, S.themes, { t: "15:20", ref: S.ref.r, us: { nq: g("NQ=F"), es: g("ES=F") }, kw: (window.THEME_KW || []).map(([re, th]) => [new RegExp(re), th]), events: allEvents() });
-    }
     const recent = topRecent(D), first = snaps().find((x) => !x.bf)?.t || "", noReg = !snaps().some((x) => x.t >= "09:00" && x.t <= "15:20");
+    let T = null;
+    if (saved?.v === 2) T = { ...saved, themes: saved.themes.map(([name, sum, avg]) => ({ name, sum, avg })) };
+    else if (lt >= "14:30" && !noReg) {
+      const it = S.mkt?.night?.items || [], g = (sym) => it.find((x) => x.sym === sym)?.chg ?? null;
+      const us = saved?.mkt?.nq != null ? { nq: saved.mkt.nq, es: saved.mkt.es } : { nq: g("NQ=F"), es: g("ES=F") };
+      T = Radar.jongbaeTop(S.day, S.themes, { t: "15:20", ref: S.ref.r, us, kpts: S.mkt?.items?.find((x) => x.sym === "^KS11")?.pts, kw: (window.THEME_KW || []).map(([re, th]) => [new RegExp(re), th]), events: allEvents() });
+    }
     if (!T) return head + `<div class="card jbc"><div class="mu">${noReg && S.follow ? `오늘은 수집기가 <b>${esc(first)}</b>에 켜져서 장중 기록이 없어 종배를 계산할 수 없습니다. 오늘 안에 PC에서 <b>run_backfill.bat</b>을 실행하면 1분봉으로 장중 기록을 채웁니다(지수·투자자 수급은 못 채움).` : S.follow ? "14:30부터 계산하고 15:20 기준으로 굳힙니다." : "이 날은 탑다운 기록이 없습니다."}</div></div>` + recent;
     const m = T.mkt, sg = (v) => v == null ? "-" : pct(v);
     const rows = T.picks.map((x) => {
       const a = lt > "15:30" ? nxAft(x.code) : null;
       return `<div class="tpr"><b class="no">${x.rank}</b><div class="tpm">
         <div>${nlink(x.code, x.name)}${newsIcon(x.name)} <span class="mu">${esc(x.th)}</span> <span class="r"><span class="pill ${GRADE[x.grade]}">${x.grade} ${x.score}점</span></span></div>
-        <div class="sub">${pct(x.rate)} · 대금 ${won(x.amt)}${a ? ` · 애프터 ${pct(a.r)} <span class="mu">(${esc(a.t)})</span>` : ""}</div>
-        <div class="tg2">${TOPIT.map(([k, n]) => `<span class="pill ${x.it[k] ? "ok" : "off"}">${n}</span>`).join("")}${TOPBD.filter(([k]) => x.bd[k]).map(([, n]) => `<span class="pill hot">${n} −1</span>`).join("")}</div>
+        <div class="sub">${pct(x.rate)} · 대금 ${won(x.amt)}${x.inRank > 0 ? ` · 테마 안 등락 ${x.inRank}위` : ""}${x.am != null ? ` · 10시 ${pct(x.am)}` : ""}${x.hiGap != null ? ` · 고가 대비 ${(+x.hiGap).toFixed(1)}%` : ""}${a ? ` · 애프터 ${pct(a.r)} <span class="mu">(${esc(a.t)})</span>` : ""}</div>
+        <div class="tg2">${TOPIT.map(([k, n]) => x.it[k] == null ? "" : `<span class="pill ${x.it[k] ? "ok" : "off"}">${n}</span>`).join("")}${TOPBD.filter(([k]) => x.bd[k]).map(([, n]) => `<span class="pill hot">${n} −1</span>`).join("")}${x.both ? '<span class="pill">외인·기관 동반 매수</span>' : ""}</div>
         ${x.ev?.length ? `<div class="sub">📅 ${x.ev.map((e) => `${esc(fmtD(e.date))} ${esc(e.title)}`).join(" · ")}</div>` : ""}</div></div>`;
     }).join("");
     return head + `<div class="card jbc">
-      <div class="tpk">코스피 ${sg(m.k)} · 코스닥 ${sg(m.q)} · 나스닥100 선물 ${sg(m.nq)} <span class="mu">(${esc(T.t)} 기준${saved ? "" : " · 실시간"})</span></div>
-      ${T.bad ? '<div class="tpb">시장이 나쁩니다 → 오늘은 <b>종가 매수 쉬고 관심종목만</b> 등록, 내일 <b>눌림</b>에서 잡는 날</div>' : '<div class="tpg">시장 양호 → 종가 매수 가능한 날</div>'}
+      <div class="tpk">코스피 ${sg(m.k)}${m.ko != null && m.kc != null ? ` (시가 ${(+m.ko).toFixed(0)} → ${(+m.kc).toFixed(0)})` : ""} · 코스닥 ${sg(m.q)} · 나스닥100 선물 ${sg(m.nq)}${m.f != null ? ` · 코스피 외인 ${m.f > 0 ? "+" : ""}${Math.round(m.f)} / 기관 ${m.o > 0 ? "+" : ""}${Math.round(m.o)}억` : ""} <span class="mu">(${esc(T.t)} 기준${saved?.v === 2 ? "" : " · 실시간"})</span></div>
+      ${T.bad ? `<div class="tpb">⚠️ ${esc((T.why || []).join(", ") || "시장 약세")} → <b>종가베팅 조심</b>. 관심종목만 등록하고 내일 <b>눌림</b>에서 잡는 방법도 있습니다.</div>` : '<div class="tpg">시장 양호 → 종가 매수 가능한 날</div>'}
       <div class="sub" style="margin:6px 0">주도 섹터: ${T.themes.map((g) => `<b>${esc(g.name)}</b> ${pct(g.avg)}`).join(" · ") || "-"}</div>
       ${rows || '<div class="mu" style="padding:8px 0">조건에 맞는 종목이 없습니다</div>'}
-      <div class="sub" style="margin-top:6px">초록 = 맞는 항목(+1, 최고 8점) · 빨강 = 감점(각 −1, 최대 −3). 최우선 = 1위이면서 4점↑ · 후보 3점↑ · 약함 2점↓. 대상 = 대금 상위 2개 테마 + 시장 관심을 독차지한 개별주, 대금 300억↑ · +2%~상한가 미만. 애프터 = 15:30 종가 대비 넥스트 가격. 참고용이며 수익을 보장하지 않습니다.</div></div>` + recent;
+      <div class="sub" style="margin-top:6px">초록 = 맞는 항목(+1, 최고 8점: 시장 3 · 섹터 2 · 종목 3) · 빨강 = 감점(각 −1). 강한 마감 = 고가 대비 −5% 이내, 장초반 유입 = 10시에 이미 +3%↑. 최우선 = 1위이면서 4점↑ · 후보 3점↑ · 약함 2점↓. 대상 = 대금 상위 5개 테마 + 테마 없이 +10%↑ 오른 종목, 대금 300억↑ · +2%~상한가 미만. 애프터 = 15:30 종가 대비 넥스트 가격. 참고용이며 수익을 보장하지 않습니다.</div></div>` + recent;
   }
   // 최근 탑다운 후보 → 다음날 시가·고가·종가 (성적표 jbD)
   function topRecent(D) {
