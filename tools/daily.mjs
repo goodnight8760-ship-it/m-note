@@ -18,7 +18,7 @@ if (!lt) { console.log("live 데이터 없음"); process.exit(0); }
 const [day, th] = await Promise.all([readJson("live-data", `live/${lt.date}.json`), readJson("live-data", "live/themes.json")]);
 const T = th?.themes || {};
 const R = RD.build(day, T, { t: "15:30" });
-if (!R) process.exit(0);
+if (!R) { console.log(`${lt.date}: 15:30 이전 기록이 없음(수집 시작 ${day.snaps?.[0]?.t || "-"}) → 장 마감 기록 건너뜀. PC에서 run_backfill.bat 후 다시 실행`); process.exit(0); }
 const snaps = day.snaps.filter((x) => x.t <= "15:35");
 const last = snaps[snaps.length - 1];
 const lastWith = (k) => [...snaps].reverse().find((x) => x[k] && Object.keys(x[k]).length)?.[k] || null;

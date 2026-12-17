@@ -704,8 +704,8 @@
       const it = S.mkt?.night?.items || [], g = (sym) => it.find((x) => x.sym === sym)?.chg ?? null;
       T = Radar.jongbaeTop(S.day, S.themes, { t: "15:20", ref: S.ref.r, us: { nq: g("NQ=F"), es: g("ES=F") }, kw: (window.THEME_KW || []).map(([re, th]) => [new RegExp(re), th]), events: allEvents() });
     }
-    const recent = topRecent(D);
-    if (!T) return head + `<div class="card jbc"><div class="mu">${S.follow ? "14:30부터 계산하고 15:20 기준으로 굳힙니다." : "이 날은 탑다운 기록이 없습니다."}</div></div>` + recent;
+    const recent = topRecent(D), first = snaps().find((x) => !x.bf)?.t || "", noReg = !snaps().some((x) => x.t >= "09:00" && x.t <= "15:20");
+    if (!T) return head + `<div class="card jbc"><div class="mu">${noReg && S.follow ? `오늘은 수집기가 <b>${esc(first)}</b>에 켜져서 장중 기록이 없어 종배를 계산할 수 없습니다. 오늘 안에 PC에서 <b>run_backfill.bat</b>을 실행하면 1분봉으로 장중 기록을 채웁니다(지수·투자자 수급은 못 채움).` : S.follow ? "14:30부터 계산하고 15:20 기준으로 굳힙니다." : "이 날은 탑다운 기록이 없습니다."}</div></div>` + recent;
     const m = T.mkt, sg = (v) => v == null ? "-" : pct(v);
     const rows = T.picks.map((x) => {
       const a = lt > "15:30" ? nxAft(x.code) : null;
