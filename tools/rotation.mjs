@@ -24,7 +24,7 @@ try {
   const html = new TextDecoder("euc-kr").decode(await r.arrayBuffer());
   for (const tr of html.split(/<tr/i).slice(1)) {
     const td = [...tr.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)].map((m) => m[1].replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&nbsp;/g, " ").trim());
-    const code = td.find((x) => /^\d{6}$/.test(x)), mk = td.find((x) => /유가|코스닥|코넥스/.test(x));
+    const code = td.find((x) => /^[0-9][0-9A-Z]{5}$/.test(x)), mk = td.find((x) => /유가|코스닥|코넥스/.test(x));
     if (code && td[0] && !/코넥스/.test(mk || "")) CODE[td[0]] = [code, /코스닥/.test(mk || "") ? "KQ" : mk ? "KS" : null];
   }
   console.log("KRX 목록:", Object.keys(CODE).length);

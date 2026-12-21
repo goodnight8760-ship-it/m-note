@@ -18,7 +18,7 @@ async function candles(code, sym) {
   return null;
 }
 
-const KEYS_JB = ["jbT", "jbD", "jb", "jbB", "jbN", "jbL", "jbO"]; // 대금 상위40 4점 · 탑다운 상위3 · 종배 후보 · 외인기관 동반 · 고가 근처(이전) · 테마 대장 · 이전 방식 점수
+const KEYS_JB = ["jbT", "jbD", "jbR", "jb", "jbB", "jbN", "jbL", "jbO"]; // 대금 상위40 4점 · 탑다운 상위3 · 수급 잔류 상위3 · 종배 후보 · 외인기관 동반 · 고가 근처(이전) · 테마 대장 · 이전 방식 점수
 // 종배 묶음 읽기: 새 점수(v2) 이전 날짜의 jb 는 이전 방식 점수였으므로 jbO 로 봄
 export const jbRows = (d, k) => d.v === 2 ? d[k] || [] : k === "jb" ? [] : k === "jbO" ? (d.jbO?.length ? d.jbO : d.jb || []) : d[k] || [];
 export async function scoreAll(hist, prev) {
@@ -27,7 +27,8 @@ export async function scoreAll(hist, prev) {
   const now = kstNow(), today = now.toISOString().slice(0, 10), settled = (d) => d < today || now.getUTCHours() >= 18;
   const want = [];
   for (const [D, d] of Object.entries(hist.days || {}).sort()) {
-    if (out.days[D]?.final || !d.patterns) continue;
+    // 이미 확정된 날이라도 나중에 생긴 묶음(예: 수급 잔류 jbR)이 있으면 다시 채점
+    if ((out.days[D]?.final && KEYS_JB.every((k) => !d.jb?.[k]?.length || out.days[D][k]?.length)) || !d.patterns) continue;
     for (const k of ["1", "2", "3", "4"]) for (const x of d.patterns[k] || []) if (Array.isArray(x)) want.push([D, k, x[0], x[1]]);
     for (const k of KEYS_JB) for (const x of d.jb?.[k] || []) want.push([D, k, x[0], x[1]]);
   }
@@ -58,7 +59,7 @@ export async function scoreAll(hist, prev) {
     for (const k of KEYS_JB) for (const x of hist.days[D].jb?.[k] || []) {
       const sv = hist.days[D].jbv || 1, e = x[7] || {};
       const f = F[x[0]] ||= { rate: x[2], amt: x[3], f: x[5] ?? null, o: x[6] ?? null, sv };
-      if (e.sc != null) f.sc ??= e.sc; else if (k === "jbO") f.old ??= x[4]; else if (k === "jbT") f.t40 ??= x[4]; else if (k === "jbD") f.top ??= x[4]; else f.sc ??= x[4] ?? null;
+      if (e.sc != null) f.sc ??= e.sc; else if (k === "jbO") f.old ??= x[4]; else if (k === "jbT") f.t40 ??= x[4]; else if (k === "jbD") f.top ??= x[4]; else if (k === "jbR") f.res ??= x[4]; else f.sc ??= x[4] ?? null;
       if (e.old != null) f.old ??= e.old;
       if (sv === 1 && f.old == null) f.old = f.sc;
       for (const key of ["vr", "pos", "wick", "g20", "r5"]) if (e[key] != null && f[key] == null) f[key] = e[key];

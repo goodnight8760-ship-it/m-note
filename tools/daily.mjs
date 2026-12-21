@@ -90,6 +90,22 @@ for (const D of Object.keys(hist.days)) if (!hist.days[D].px && D !== lt.date) {
   hist.days[D].px = pxOf(dy);
   for (const L of Object.values(hist.days[D].jb || {})) for (const x of L) if (x.length < 7) x.push(dy.fi?.[x[0]]?.[6] ?? null, dy.fi?.[x[0]]?.[7] ?? null);
 }
+// 수급 잔류(15:30 종가 기준, 상위 3): 최근 7거래일 종배 후보 중 오늘도 외인+기관 돈이 남은 종목. 지난 날짜도 없으면 채움
+{
+  const one = (D, dy) => {
+    const Z = RD.residue(dy, hist, D);
+    if (!Z) return;
+    const q = (v, d = 1) => v == null ? null : +(+v).toFixed(d);
+    hist.days[D].res = { t: Z.t, n: Z.n, picks: Z.picks.map((x) => ({ code: x.code, name: x.name, rate: q(x.rate, 2), amt: Math.round(x.amt), price: x.price, hold: q(x.hold), fnet: q(x.fnet), onet: q(x.onet), pos: q(x.pos, 2), share: q(x.share), dates: x.dates })) };
+    (hist.days[D].jb ||= {}).jbR = Z.picks.map((x) => [x.code, x.name, x.rate, Math.round(x.amt), q(x.share), x.fnet ?? null, x.onet ?? null, { hold: q(x.hold), dates: x.dates }]);
+  };
+  for (const D of Object.keys(hist.days).sort()) {
+    if (D === lt.date || hist.days[D].res || D < "2026-12-17") continue;
+    const dy = await readJson("live-data", `live/${D}.json`); if (dy) one(D, dy);
+  }
+  one(lt.date, day);
+  console.log("수급 잔류:", (hist.days[lt.date].res?.picks || []).map((x) => x.name).join(", ") || "없음");
+}
 // 수급패턴 다음날 성적표(Yahoo 일봉). 실패해도 기록은 올림
 let scores = (await readJson("history-data", "scores.json")) || null;
 try { scores = await scoreAll(hist, scores); } catch (e) { console.log("성적표 실패:", e.message); }

@@ -155,9 +155,19 @@ class Kiwoom:
         return rows
 
 
+def norm_code(v):
+    """키움 종목코드 → 6자리. 새 상장 종목은 영문이 섞인 코드(예: 0091L0)라 숫자만 남기면 안 됨.
+    'A005930', '005930_AL', '0091L0_NX' 같은 꼴도 처리."""
+    s = str(v or "").strip().upper().split("_")[0]
+    s = re.sub(r"[^0-9A-Z]", "", s)
+    if len(s) == 7 and s[0] == "A":
+        s = s[1:]
+    return s[:6]
+
+
 def to_row(r):
     """키움 한 줄 → [코드, 이름, 등락률, 거래대금(억), 현재가]"""
-    code = re.sub(r"\D", "", str(pick(r, "stk_cd")))[:6]
+    code = norm_code(pick(r, "stk_cd"))
     name = str(pick(r, "stk_nm")).strip()
     price = abs(num(pick(r, "cur_prc", "past_curr_prc")))
     amt_raw = pick(r, "trde_prica", "acc_trde_prica", "trde_amt")
@@ -222,14 +232,14 @@ def specials(k):
     try:
         d, _, _ = k.post("/api/dostk/stkinfo", "ka10016", {"mrkt_tp": "000", "ntl_tp": "1", "high_low_close_tp": "1", "stk_cnd": "0",
                                                           "trde_qty_tp": "00000", "crd_cnd": "0", "updown_incls": "0", "dt": "250", "stex_tp": "1"})
-        out["highs"] = [[str(r.get("stk_cd", ""))[:6], r.get("stk_nm", "").strip(), num(r.get("flu_rt")), abs(num(r.get("cur_prc")))]
+        out["highs"] = [[norm_code(r.get("stk_cd", "")), r.get("stk_nm", "").strip(), num(r.get("flu_rt")), abs(num(r.get("cur_prc")))]
                         for r in first_list(d) if not ETF_RE.search(r.get("stk_nm", ""))][:60]
     except Exception as e:
         log(f"신고가 실패: {e}")
     try:
         d, _, _ = k.post("/api/dostk/stkinfo", "ka10017", {"mrkt_tp": "000", "updown_tp": "1", "sort_tp": "3", "stk_cnd": "0",
                                                           "trde_qty_tp": "0000", "crd_cnd": "0", "trde_gold_tp": "0", "stex_tp": "1"})
-        out["limits"] = [[str(r.get("stk_cd", ""))[:6], r.get("stk_nm", "").strip(), num(r.get("flu_rt")), abs(num(r.get("cur_prc")))]
+        out["limits"] = [[norm_code(r.get("stk_cd", "")), r.get("stk_nm", "").strip(), num(r.get("flu_rt")), abs(num(r.get("cur_prc")))]
                          for r in first_list(d)][:60]
     except Exception as e:
         log(f"상한가 실패: {e}")
@@ -258,7 +268,7 @@ def themes(k):
         if not code or not name:
             continue
         d, _, _ = k.post(path, "ka90002", {"date_tp": "1", "thema_grp_cd": code, "stex_tp": "1"})
-        codes = [re.sub(r"\D", "", str(x.get("stk_cd", "")))[:6] for x in first_list(d)]
+        codes = [norm_code(x.get("stk_cd", "")) for x in first_list(d)]
         out[name] = [c for c in codes if len(c) == 6]
     log(f"테마 {len(out)}개 받음")
     return out
@@ -385,7 +395,7 @@ def investors(k, codes):
                                                               "smtm_netprps_tp": "0", "stex_tp": "3"}, max_pages=3)
             L = []
             for r in rows:
-                c = re.sub(r"\D", "", str(r.get("stk_cd", "")))[:6]
+                c = norm_code(r.get("stk_cd", ""))
                 name = str(r.get("stk_nm", "")).strip()
                 if len(c) != 6:
                     continue

@@ -234,10 +234,12 @@
    * 사용자가 보는 종배 페이지의 원칙(탑다운·시장 먼저·주도 섹터 안의 강한 종목)을 우리 데이터로 옮긴 것.
    * 2026-12-17 수정: 그 페이지가 12/10~12/17에 뽑은 19종목을 우리 장중 기록에 대입해 보니
    *   대형주·대금 대장이 아니라 '주도 섹터 안에서 등락률 상위, +7%↑, 고가 근처 마감, 아침부터 강했던' 종목이었음.
-   * 대상: 대금 상위 5개 테마 종목 + 테마 없이 +10%↑ 오른 종목. 대금 300억↑, +2% ~ 상한가 미만, ETF 제외.
-   * 점수(최고 8): [시장] 코스피 종가 ≥ 시가 · 코스피 외인·기관 쌍끌이 순매수 · 나스닥100 선물 0%↑
-   *              [섹터] 상위 2개 테마 소속 · 테마 안 등락률 1~2위
-   *              [종목] +5%↑ · 강한 마감(고가 대비 −5% 이내) · 장초반 유입(10시에 이미 +3%↑)
+   * 대상: 대금 상위 5개 테마 종목 + 그 밖에 +10%↑ 오른 종목. 대금 300억↑, +2% ~ 상한가 미만, ETF 제외.
+   * 점수(최고 9): [시장] 코스피 종가 ≥ 시가 · 코스피 외인·기관 쌍끌이 순매수 · 나스닥100 선물 0%↑
+   *              [섹터] 상위 2개 테마 소속 · 테마 안 등락률 1~2위(또는 상위 2개 테마의 대금 1위 대장)
+   *              [종목] 기관 순매수 · +5%↑ · 강한 마감(고가 대비 −5% 이내) · 장초반 유입(10시에 이미 +3%↑)
+   *   2026-12-21 추가: 대장(대금 1위)도 '테마 안 순위' 인정, 종목 기관 순매수 +1, 상위 5개 테마 밖이라도 +10%↑면 후보
+   *   (그 페이지는 12/17부터 4점 만점으로 바뀜. 4점 종목은 모두 기관 순매수였음)
    *   (기준값은 그 페이지 19종목과 가장 많이 겹치는 조합: 11/19. 고치기 전 7/19)
    * 감점(각 −1): 윗꼬리 40%↑ · 과열(20일선 +30%↑ 또는 5일 +30%↑)
    * 참고 표시만: 외인·기관 동반 순매수(종목), 30일 안 관련 일정
@@ -271,8 +273,11 @@
     const kw = (opt.kw || []).concat(EV_KW);
     const evs = (opt.events || []).filter((e) => e.date > D && e.date <= end).map((e) => ({ ...e, th: new Set(kw.filter(([re]) => re.test(e.title)).map(([, th]) => th)) }));
     const ser = series(snaps, toMin(t)), pool = new Map();
-    top.forEach((g, gi) => g.stocks.slice().sort((a, b) => b.rate - a.rate).forEach((x, i) => pool.set(x.code, { g, gi, rk: i })));
-    for (const x of R.solo) if (x.rate >= TOP.SOLO && !pool.has(x.code)) pool.set(x.code, { g: null, gi: -1, rk: -1 });
+    // 테마 안 등락 순위 + 테마 대장(대금 1위). 대장은 등락이 작아도 후보에 넣음(시장 주도주: 12/16 SK하이닉스, 12/21 삼성전자)
+    top.forEach((g, gi) => { const big = g.stocks.slice().sort((a, b) => b.amt - a.amt)[0]?.code; g.stocks.slice().sort((a, b) => b.rate - a.rate).forEach((x, i) => pool.set(x.code, { g, gi, rk: i, big: x.code === big })); });
+    // 상위 테마 밖이라도 +10%↑ 오른 종목은 후보(테마표에 없는 새 섹터 대장: 12/21 프로티나)
+    const thOf = new Map(); for (const g of R.themes) for (const x of g.stocks) thOf.set(x.code, g.name);
+    for (const x of R.solo.concat(R.themes.slice(TOP.THEMES).flatMap((g) => g.stocks))) if (x.rate >= TOP.SOLO && !pool.has(x.code)) pool.set(x.code, { g: null, gi: -1, rk: -1, th: thOf.get(x.code) });
     const out = [];
     for (const [code, P] of pool) {
       const st = ser.get(code), p = st?.pts, last = p?.[p.length - 1];
@@ -283,7 +288,8 @@
       const it = {
         kUp: !!m.kUp, dual: !!m.dual, us: !!m.us,
         lead1: P.gi >= 0 && P.gi < TOP.LEAD_TH,
-        rk: P.rk >= 0 && P.rk <= 1,
+        rk: (P.rk >= 0 && P.rk <= 1) || (!!P.big && P.gi < TOP.LEAD_TH),
+        inst: f ? f[5] > 0 : null,
         strong: last.rate >= TOP.STRONG,
         near: (c / hi - 1) * 100 >= TOP.NEAR,
         am: !!am && am.rate >= TOP.AM,
@@ -294,7 +300,7 @@
       };
       const plus = Object.values(it).filter(Boolean).length, minus = Object.values(bd).filter(Boolean).length;
       out.push({ code, name: st.name, rate: last.rate, amt: last.amt, price: c, score: plus - minus, it, bd, both: !!(f && f[2] > 0 && f[5] > 0),
-        th: P.g?.name || "개별주", thRank: P.gi + 1, inRank: P.rk + 1, hiGap: (c / hi - 1) * 100, am: am ? am.rate : null,
+        th: P.g?.name || P.th || "개별주", thRank: P.gi + 1, inRank: P.rk + 1, hiGap: (c / hi - 1) * 100, am: am ? am.rate : null,
         ev: ev.slice(0, 3).map((e) => ({ date: e.date, title: e.title })), fnet: f ? f[6] : null, onet: f ? f[7] : null });
     }
     out.sort((a, b) => b.score - a.score || b.rate - a.rate);
@@ -302,6 +308,36 @@
     const picks = out.filter((x, i) => i < TOP.N || (x.score === cut && i < TOP.MAXN));
     for (const x of picks) { x.rank = 1 + picks.filter((y) => y.score > x.score).length; x.grade = x.rank === 1 && x.score >= 4 ? "최우선" : x.score >= 3 ? "후보" : "약함"; }
     return { t, mkt, m, bad, why, themes: top.slice(0, 3).map((g) => ({ name: g.name, sum: g.sum, avg: g.avg })), picks };
+  }
+  /* ── 수급 잔류: 최근 '수급 기록'에 올랐던 종목 중 오늘도 돈이 남아 있는 종목 ─────────
+   * 2026-12-21 추가. 사용자가 보는 종배 페이지의 '수급 잔류' 원칙(지난 레포트 종목 중 돈이 빠지지 않은 것)을 우리 데이터로 옮김.
+   * 수급 기록(레포트) = 최근 7거래일 우리 종배 후보(탑다운 상위 jbD + 대금 상위40 4점 jbT). 그 페이지도 자기 종배 후보가 레포트였음
+   * 잔류 조건(15:30 종가 기준): ① 마지막 기록일 종가 대비 −3% 이내로 버팀 ② 오늘 외인+기관 순매수 합 > 0(장중 잠정)
+   *   ③ 오늘 하루 범위 안 위치 50%↑(막판 투매 아님) ④ 대금 100억↑, ETF·상한가 제외
+   * 순위 = 오늘 (외인+기관 순매수 합) ÷ 거래대금 — 거래 중 수급 비중이 큰 순. 상위 3종목. */
+  const RES = { DAYS: 7, HOLD: -3, POS: 0.5, MIN_AMT: 100, N: 3, KEYS: ["jbD", "jbT"] };
+  function residue(day, hist, D, opt = {}) {
+    const snaps = (day?.snaps || []).filter((x) => x.t >= "09:00" && x.t <= (opt.t || "15:30")).sort((a, b) => a.t.localeCompare(b.t));
+    if (!snaps.length || !hist?.days) return null;
+    const past = Object.keys(hist.days).filter((d) => d < D && hist.days[d].jb).sort().slice(-RES.DAYS), rep = new Map();
+    for (const d of past) for (const k of RES.KEYS) for (const x of hist.days[d].jb[k] || []) {
+      const e = rep.get(x[0]) || { name: x[1], dates: [] };
+      if (!e.dates.includes(d)) e.dates.push(d);
+      const c = hist.days[d].px?.[x[0]]?.[3];
+      if (c && (!e.last || d >= e.last)) { e.last = d; e.close = c; }
+      rep.set(x[0], e);
+    }
+    const ser = series(snaps, toMin(snaps[snaps.length - 1].t)), fi = day.fi || {}, out = [];
+    for (const [code, e] of rep) {
+      const st = ser.get(code), p = st?.pts, last = p?.[p.length - 1], f = fi[code];
+      if (!last || !e.close || !f || ETF.test(st.name) || last.amt < RES.MIN_AMT || last.rate >= 29.5) continue;
+      const px = p.map((x) => x.price).filter(Boolean), hi = Math.max(...px), lo = Math.min(...px), c = last.price;
+      const hold = (c / e.close - 1) * 100, net = (f[6] || 0) + (f[7] || 0), pos = hi > lo ? (c - lo) / (hi - lo) : 0.5;
+      if (hold < RES.HOLD || net <= 0 || pos < RES.POS) continue;
+      out.push({ code, name: st.name, rate: last.rate, amt: last.amt, price: c, hold, net, fnet: f[6], onet: f[7], pos, share: net / last.amt * 100, dates: e.dates.slice().sort(), last: e.last });
+    }
+    out.sort((a, b) => b.share - a.share);
+    return { t: snaps[snaps.length - 1].t, n: rep.size, picks: out.slice(0, RES.N) };
   }
   function minToT(m) { return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"); }
 
@@ -432,5 +468,5 @@
     return out;
   }
 
-  G.Radar = { alerts, build, patterns, judge, series, fixMap, setOwn, themeOf, rotation, jongbae, jongbaeTop, jbScore, JB, TOP, T40, own: () => OWN, NAMES, C, P, toMin, minToT };
+  G.Radar = { alerts, build, patterns, judge, series, fixMap, setOwn, themeOf, rotation, jongbae, jongbaeTop, residue, RES, jbScore, JB, TOP, T40, own: () => OWN, NAMES, C, P, toMin, minToT };
 })(typeof window !== "undefined" ? window : globalThis);
