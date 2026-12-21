@@ -1,0 +1,31 @@
+name: 시장경보(거래소 시장조치)
+on:
+  schedule:
+    - cron: "0 0 * * 1-5"     # 09:00 KST
+    - cron: "20 5 * * 1-5"    # 14:20 KST (종배 전)
+    - cron: "40 9 * * 1-5"    # 18:40 KST (장 마감 뒤 지정예고)
+  workflow_dispatch:
+    inputs:
+      probe:
+        description: "1 = 원문 일부만 로그로(업로드 안 함)"
+        required: false
+        default: ""
+permissions:
+  contents: write
+concurrency:
+  group: alert
+  cancel-in-progress: true
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node tools/alert.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PROBE: ${{ github.event.inputs.probe }}
