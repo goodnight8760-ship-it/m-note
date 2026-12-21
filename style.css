@@ -267,3 +267,8 @@ details>summary{cursor:pointer;font-weight:700}
 .tpd{margin-top:10px}
 .jbw .wt{width:100%;font-size:12.5px;white-space:nowrap}.jbw .wt td{padding:5px 6px;border-top:1px solid var(--line)}.jbw .wt tr.th td{color:var(--mu);font-size:11.5px;border-top:0}
 .jbw .wt tr.hl td{background:var(--hl)}.jbw .wt tr.mu td{color:var(--mu)}.jbw .wt tr.sep td{border-top:2px solid var(--line)}.jbw .scroll{overflow-x:auto}
+
+/* 🚨 시장경보 */
+.alb{margin:5px 0 2px;padding:6px 9px;border-radius:8px;background:rgba(240,180,40,.12);border:1px solid rgba(240,180,40,.45);color:#b8860b;font-size:12.5px;font-weight:600}
+.alb.lt{background:transparent;font-weight:500}
+[data-theme=dark] .alb{color:#f3c34a}

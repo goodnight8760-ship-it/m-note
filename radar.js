@@ -243,6 +243,7 @@
    *   (기준값은 그 페이지 19종목과 가장 많이 겹치는 조합: 11/19. 고치기 전 7/19)
    * 감점(각 −1): 윗꼬리 40%↑ · 과열(20일선 +30%↑ 또는 5일 +30%↑)
    * 참고 표시만: 외인·기관 동반 순매수(종목), 30일 안 관련 일정
+   * 시장경보(투자경고·위험·단기과열 지정 또는 지정예고 중) 종목은 0점(그 페이지도 0점 처리. 증거금 100%·단일가 매매 위험)
    * 상위 3종목(같은 점수는 공동 순위, 최대 5). 최우선 = 1위이면서 4점↑, 후보 = 3점↑, 약함 = 2점↓.
    * 조심: 코스피 종가 < 시가이면서 쌍끌이 아님, 또는 코스피 −1%↓ / 나스닥100 선물 −0.5%↓ → "종가베팅 조심" */
   const TOP = { MIN_AMT: 300, MIN_RATE: 2, MAX_RATE: 29.5, THEMES: 5, LEAD_TH: 2, SOLO: 10, STRONG: 5, NEAR: -5, AM: 3, N: 3, MAXN: 5, BAD_K: -1, BAD_US: -0.5 };
@@ -299,7 +300,8 @@
         hot: !!rf && ((c / ((rf[2] + c) / 20) - 1) * 100 >= 30 || (rf[3] && (c / rf[3] - 1) * 100 >= 30)),
       };
       const plus = Object.values(it).filter(Boolean).length, minus = Object.values(bd).filter(Boolean).length;
-      out.push({ code, name: st.name, rate: last.rate, amt: last.amt, price: c, score: plus - minus, it, bd, both: !!(f && f[2] > 0 && f[5] > 0),
+      const al = opt.alerts ? alertOf(opt.alerts, code, D) : null;
+      out.push({ code, name: st.name, rate: last.rate, amt: last.amt, price: c, score: al?.heavy ? 0 : plus - minus, it, bd, al, both: !!(f && f[2] > 0 && f[5] > 0),
         th: P.g?.name || P.th || "개별주", thRank: P.gi + 1, inRank: P.rk + 1, hiGap: (c / hi - 1) * 100, am: am ? am.rate : null,
         ev: ev.slice(0, 3).map((e) => ({ date: e.date, title: e.title })), fnet: f ? f[6] : null, onet: f ? f[7] : null });
     }
@@ -338,6 +340,24 @@
     }
     out.sort((a, b) => b.share - a.share);
     return { t: snaps[snaps.length - 1].t, n: rep.size, picks: out.slice(0, RES.N) };
+  }
+  /* ── 시장경보(거래소 시장조치) 상태: alert-data/alert.json 의 공시 목록으로 D일 기준 상태 계산 ──
+   * 계열별(경고·위험·단기과열) 가장 최근 조치: 해제면 끝, 예고면 유효 끝 날짜까지, 지정이면 해제 전까지.
+   * 투자주의·매매정지(예고)는 그날·다음 거래일만. 가장 무거운 것 하나를 돌려줌. */
+  const AL_FAM = { 경고예고: "w", 경고: "w", 경고해제: "w", 위험예고: "r", 위험: "r", 위험해제: "r", 과열예고: "h", 단기과열: "h", 과열해제: "h" };
+  const AL_RANK = ["위험", "경고", "단기과열", "위험예고", "경고예고", "경고해제", "과열예고", "과열해제", "위험해제", "정지", "주의환기", "주의"];
+  const AL_TXT = { 위험: "투자위험 지정 중", 경고: "투자경고 지정 중", 단기과열: "단기과열 지정 중", 위험예고: "투자위험 지정예고 중", 경고예고: "투자경고 지정예고 중", 과열예고: "단기과열 지정예고 중", 경고해제: "투자경고 해제·재지정예고 중", 과열해제: "단기과열 해제·재지정예고 중", 위험해제: "투자위험 해제·재지정예고 중", 정지: "매매거래정지 예고", 주의환기: "투자주의환기", 주의: "투자주의" };
+  function alertOf(al, code, D) {
+    const o = al?.a?.[code]; if (!o) return null;
+    const L = o.list.filter((x) => x[0] <= D), on = [], fam = {};
+    for (const x of L) { const f = AL_FAM[x[1]]; if (f) fam[f] = x; }
+    for (const x of Object.values(fam)) if ((!/해제/.test(x[1]) || x[3]) && (!x[3] || x[3] >= D)) on.push(x); // 해제 및 재지정 예고는 예고처럼
+    const recent = L.filter((x) => !AL_FAM[x[1]]).slice(-1)[0], ds = L.map((x) => x[0]);
+    if (recent) { const i = [...new Set(ds)].sort(), k = i.indexOf(recent[0]); if (recent[0] === D || (k >= 0 && k >= i.length - 2 && (Date.parse(D) - Date.parse(recent[0])) < 5 * 864e5)) on.push(recent); }
+    if (!on.length) return null;
+    on.sort((a, b) => AL_RANK.indexOf(a[1]) - AL_RANK.indexOf(b[1]));
+    const x = on[0], md = (d) => `${+d.slice(5, 7)}/${+d.slice(8, 10)}`;
+    return { kind: x[1], since: x[0], until: x[3] || null, title: x[2], heavy: !!AL_FAM[x[1]], label: AL_TXT[x[1]] + (x[3] ? ` (${md(x[3])}까지)` : "") };
   }
   function minToT(m) { return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"); }
 
@@ -468,5 +488,5 @@
     return out;
   }
 
-  G.Radar = { alerts, build, patterns, judge, series, fixMap, setOwn, themeOf, rotation, jongbae, jongbaeTop, residue, RES, jbScore, JB, TOP, T40, own: () => OWN, NAMES, C, P, toMin, minToT };
+  G.Radar = { alerts, build, patterns, judge, series, fixMap, setOwn, themeOf, rotation, jongbae, jongbaeTop, residue, RES, alertOf, jbScore, JB, TOP, T40, own: () => OWN, NAMES, C, P, toMin, minToT };
 })(typeof window !== "undefined" ? window : globalThis);

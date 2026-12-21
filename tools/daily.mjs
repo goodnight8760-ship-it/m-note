@@ -66,11 +66,12 @@ hist.days[lt.date] = {
   let us = old?.mkt?.nq != null ? { nq: old.mkt.nq, es: old.mkt.es } : null;
   if (!us) { const it = mk?.night?.items || []; us = { nq: it.find((x) => x.sym === "NQ=F")?.chg ?? null, es: it.find((x) => x.sym === "ES=F")?.chg ?? null }; }
   const ref = await readJson("ref-data", "ref.json");
-  const T2 = RD.jongbaeTop(day, T, { t: "15:20", ref: ref?.r, us, kw, events: ev, kpts: ks?.pts });
+  const alerts = await readJson("alert-data", "alert.json");
+  const T2 = RD.jongbaeTop(day, T, { t: "15:20", ref: ref?.r, us, kw, events: ev, kpts: ks?.pts, alerts });
   if (T2) {
     const q1 = (v) => v == null ? null : +(+v).toFixed(2);
     hist.days[lt.date].top = { v: 2, t: T2.t, bad: T2.bad, why: T2.why, m: T2.m, mkt: { k: q1(T2.mkt.k), q: q1(T2.mkt.q), kc: q1(T2.mkt.kc), ko: q1(T2.mkt.ko), f: T2.mkt.f, o: T2.mkt.o, nq: q1(T2.mkt.nq), es: q1(T2.mkt.es) }, themes: T2.themes.map((g) => [g.name, Math.round(g.sum), q1(g.avg)]),
-      picks: T2.picks.map((x) => ({ code: x.code, name: x.name, rate: q1(x.rate), amt: Math.round(x.amt), price: x.price, score: x.score, rank: x.rank, grade: x.grade, th: x.th, inRank: x.inRank, hiGap: q1(x.hiGap), am: q1(x.am), both: x.both, it: x.it, bd: x.bd, ev: x.ev })) };
+      picks: T2.picks.map((x) => ({ code: x.code, name: x.name, rate: q1(x.rate), amt: Math.round(x.amt), price: x.price, score: x.score, rank: x.rank, grade: x.grade, th: x.th, inRank: x.inRank, hiGap: q1(x.hiGap), am: q1(x.am), both: x.both, it: x.it, bd: x.bd, ev: x.ev, al: x.al || null })) };
     (hist.days[lt.date].jb ||= {}).jbD = T2.picks.map((x) => [x.code, x.name, x.rate, Math.round(x.amt), x.score, day.fi?.[x.code]?.[6] ?? null, day.fi?.[x.code]?.[7] ?? null, { grade: x.grade, rank: x.rank }]);
   }
 }
@@ -92,11 +93,12 @@ for (const D of Object.keys(hist.days)) if (!hist.days[D].px && D !== lt.date) {
 }
 // 수급 잔류(15:30 종가 기준, 상위 3): 최근 7거래일 종배 후보 중 오늘도 외인+기관 돈이 남은 종목. 지난 날짜도 없으면 채움
 {
+  const alerts = await readJson("alert-data", "alert.json");
   const one = (D, dy) => {
     const Z = RD.residue(dy, hist, D);
     if (!Z) return;
     const q = (v, d = 1) => v == null ? null : +(+v).toFixed(d);
-    hist.days[D].res = { t: Z.t, n: Z.n, picks: Z.picks.map((x) => ({ code: x.code, name: x.name, rate: q(x.rate, 2), amt: Math.round(x.amt), price: x.price, hold: q(x.hold), fnet: q(x.fnet), onet: q(x.onet), pos: q(x.pos, 2), share: q(x.share), dates: x.dates })) };
+    hist.days[D].res = { t: Z.t, n: Z.n, picks: Z.picks.map((x) => ({ al: RD.alertOf(alerts, x.code, D), code: x.code, name: x.name, rate: q(x.rate, 2), amt: Math.round(x.amt), price: x.price, hold: q(x.hold), fnet: q(x.fnet), onet: q(x.onet), pos: q(x.pos, 2), share: q(x.share), dates: x.dates })) };
     (hist.days[D].jb ||= {}).jbR = Z.picks.map((x) => [x.code, x.name, x.rate, Math.round(x.amt), q(x.share), x.fnet ?? null, x.onet ?? null, { hold: q(x.hold), dates: x.dates }]);
   };
   for (const D of Object.keys(hist.days).sort()) {

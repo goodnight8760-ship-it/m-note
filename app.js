@@ -691,10 +691,14 @@
     }
     return close && nx ? { r: (nx / close - 1) * 100, t } : null;
   }
+  // 🚨 시장경보 상자(투자경고·위험·단기과열 지정/예고, 매매정지 예고, 투자주의)
+  const alBox = (al) => al ? `<div class="alb${al.heavy ? "" : " lt"}">🚨 ${esc(al.label)}${al.heavy ? " · 종배 0점" : ""}</div>` : "";
+  const alNow = (code) => { once("alert", "alert-data", "alert.json", { a: {} }); return S.alert && S.day ? Radar.alertOf(S.alert, code, S.day.date) : null; };
   function topCard() {
     once("hist", "history-data", "history.json", { days: {} });
     once("ref", "ref-data", "ref.json", { r: null });
     once("evAuto", "event-data", "events.json", { items: [] });
+    once("alert", "alert-data", "alert.json", { a: {} });
     if (!S.day || !S.ref) return "";
     const D = S.day.date, lt = snaps().slice(-1)[0]?.t || "", saved = S.hist?.days?.[D]?.top;
     const head = `<div class="sh"><h2>탑다운 종배</h2><span class="sub">시장 → 섹터 → 종목 · 상위 3종목</span></div>`;
@@ -704,7 +708,7 @@
     else if (lt >= "14:30" && !noReg) {
       const it = S.mkt?.night?.items || [], g = (sym) => it.find((x) => x.sym === sym)?.chg ?? null;
       const us = saved?.mkt?.nq != null ? { nq: saved.mkt.nq, es: saved.mkt.es } : { nq: g("NQ=F"), es: g("ES=F") };
-      T = Radar.jongbaeTop(S.day, S.themes, { t: "15:20", ref: S.ref.r, us, kpts: S.mkt?.items?.find((x) => x.sym === "^KS11")?.pts, kw: (window.THEME_KW || []).map(([re, th]) => [new RegExp(re), th]), events: allEvents() });
+      T = Radar.jongbaeTop(S.day, S.themes, { t: "15:20", ref: S.ref.r, us, kpts: S.mkt?.items?.find((x) => x.sym === "^KS11")?.pts, kw: (window.THEME_KW || []).map(([re, th]) => [new RegExp(re), th]), events: allEvents(), alerts: S.alert });
     }
     if (!T) return head + `<div class="card jbc"><div class="mu">${noReg && S.follow ? `오늘은 수집기가 <b>${esc(first)}</b>에 켜져서 장중 기록이 없어 종배를 계산할 수 없습니다. 오늘 안에 PC에서 <b>run_backfill.bat</b>을 실행하면 1분봉으로 장중 기록을 채웁니다(지수·투자자 수급은 못 채움).` : S.follow ? "14:30부터 계산하고 15:20 기준으로 굳힙니다." : "이 날은 탑다운 기록이 없습니다."}</div></div>` + recent;
     const m = T.mkt, sg = (v) => v == null ? "-" : pct(v);
@@ -714,6 +718,7 @@
         <div>${nlink(x.code, x.name)}${newsIcon(x.name)} <span class="mu">${esc(x.th)}</span> <span class="r"><span class="pill ${GRADE[x.grade]}">${x.grade} ${x.score}점</span></span></div>
         <div class="sub">${pct(x.rate)} · 대금 ${won(x.amt)}${x.inRank > 0 ? ` · 테마 안 등락 ${x.inRank}위` : ""}${x.am != null ? ` · 10시 ${pct(x.am)}` : ""}${x.hiGap != null ? ` · 고가 대비 ${(+x.hiGap).toFixed(1)}%` : ""}${a ? ` · 애프터 ${pct(a.r)} <span class="mu">(${esc(a.t)})</span>` : ""}</div>
         <div class="tg2">${TOPIT.map(([k, n]) => x.it[k] == null ? "" : `<span class="pill ${x.it[k] ? "ok" : "off"}">${n}</span>`).join("")}${TOPBD.filter(([k]) => x.bd[k]).map(([, n]) => `<span class="pill hot">${n} −1</span>`).join("")}${x.both ? '<span class="pill">외인·기관 동반 매수</span>' : ""}</div>
+        ${alBox(x.al)}
         ${x.ev?.length ? `<div class="sub">📅 ${x.ev.map((e) => `${esc(fmtD(e.date))} ${esc(e.title)}`).join(" · ")}</div>` : ""}</div></div>`;
     }).join("");
     return head + `<div class="card jbc">
@@ -721,7 +726,7 @@
       ${T.bad ? `<div class="tpb">⚠️ ${esc((T.why || []).join(", ") || "시장 약세")} → <b>종가베팅 조심</b>. 관심종목만 등록하고 내일 <b>눌림</b>에서 잡는 방법도 있습니다.</div>` : '<div class="tpg">시장 양호 → 종가 매수 가능한 날</div>'}
       <div class="sub" style="margin:6px 0">주도 섹터: ${T.themes.map((g) => `<b>${esc(g.name)}</b> ${pct(g.avg)}`).join(" · ") || "-"}</div>
       ${rows || '<div class="mu" style="padding:8px 0">조건에 맞는 종목이 없습니다</div>'}
-      <div class="sub" style="margin-top:6px">초록 = 맞는 항목(+1, 최고 9점: 시장 3 · 섹터 2 · 종목 4) · 빨강 = 감점(각 −1). 강한 마감 = 고가 대비 −5% 이내, 장초반 유입 = 10시에 이미 +3%↑. 테마 대장 = 상위 2개 테마의 대금 1위. 최우선 = 1위이면서 4점↑ · 후보 3점↑ · 약함 2점↓. 대상 = 대금 상위 5개 테마 + 그 밖에 +10%↑ 오른 종목, 대금 300억↑ · +2%~상한가 미만. 애프터 = 15:30 종가 대비 넥스트 가격. 참고용이며 수익을 보장하지 않습니다.</div></div>` + recent;
+      <div class="sub" style="margin-top:6px">초록 = 맞는 항목(+1, 최고 9점: 시장 3 · 섹터 2 · 종목 4) · 빨강 = 감점(각 −1). 강한 마감 = 고가 대비 −5% 이내, 장초반 유입 = 10시에 이미 +3%↑. 테마 대장 = 상위 2개 테마의 대금 1위. 최우선 = 1위이면서 4점↑ · 후보 3점↑ · 약함 2점↓. 대상 = 대금 상위 5개 테마 + 그 밖에 +10%↑ 오른 종목, 대금 300억↑ · +2%~상한가 미만. 🚨 = 거래소 시장조치 공시(투자경고·위험·단기과열 지정 또는 지정예고 중이면 0점, 매매정지 예고·투자주의는 표시만). 지정예고 기간은 예고 다음 거래일부터 10거래일로 계산. 애프터 = 15:30 종가 대비 넥스트 가격. 참고용이며 수익을 보장하지 않습니다.</div></div>` + recent;
   }
   // ══ 수급 잔류: 최근 종배 후보 중 오늘도 외인+기관 돈이 남아 있는 종목(15:30 종가 기준, 상위 3) ══
   function resCard() {
@@ -735,6 +740,7 @@
     const sg = (v) => v == null ? "-" : `${v > 0 ? "+" : ""}${r1(v)}`;
     const rows = (Z?.picks || []).map((x, i) => `<div class="tpr"><b class="no">${i + 1}</b><div class="tpm">
         <div>${nlink(x.code, x.name)}${newsIcon(x.name)} <span class="mu">${esc(rep(x.dates))}</span> <span class="r">${pct(x.rate)}</span></div>
+        ${alBox(x.al !== undefined ? x.al : alNow(x.code))}
         <div class="sub">후보일 종가 대비 ${pct(x.hold)} · 오늘 외인 ${sg(x.fnet)} / 기관 ${sg(x.onet)}억 · 대금 ${won(x.amt)} 중 수급 ${(+x.share).toFixed(1)}% · 하루 범위 위치 ${Math.round(x.pos * 100)}%</div></div></div>`).join("");
     const body = Z ? (rows || '<div class="mu" style="padding:8px 0">오늘은 조건에 맞는 종목이 없습니다</div>') : `<div class="mu">${S.follow ? "15:30 장 마감 뒤 계산합니다." : "이 날은 잔류 기록이 없습니다."}</div>`;
     return head + `<div class="card jbc">${Z ? `<div class="sub" style="margin-bottom:4px">${esc(Z.t)} 기준${saved ? "" : " · 실시간"} · 최근 후보 ${Z.n}종목 중</div>` : ""}${body}
@@ -774,7 +780,7 @@
     const t40 = J.top40.filter((x) => x.upper || x.score >= 3).sort((a, b) => a.upper - b.upper || b.score - a.score || b.amt - a.amt).map((x) => `<div class="jbr${x.upper ? " lu" : ""}"><b class="sc num${x.score >= 4 && !x.upper ? " s4" : ""}">${x.upper ? "上" : x.score}</b>
       <div><div>${nlink(x.code, x.name)}${newsIcon(x.name)} ${pct(x.rate, 1)} <span class="mu num">${won(x.amt)}</span>${x.th ? ` <span class="mu">· ${esc(x.th)}</span>` : ""}
         <span class="sub">${x.upper ? "상한가 · 종가 매수 어려움" : `다음날 +2% 터치 ${H[x.score]}%`}</span></div>
-      <div class="tg2">${tag(x.f.r5, "상승 5%")}${tag(x.f.r10, "상승 10%")}${tag(x.f.v2, "대금 2배")}${tag(x.f.tr, x.f.trEst ? "20일선 위" : "단기추세")}</div></div></div>`).join("");
+      ${alBox(alNow(x.code))}<div class="tg2">${tag(x.f.r5, "상승 5%")}${tag(x.f.r10, "상승 10%")}${tag(x.f.v2, "대금 2배")}${tag(x.f.tr, x.f.trEst ? "20일선 위" : "단기추세")}</div></div></div>`).join("");
     const rows = J.cand.map((x) => `<div class="jbr"><b class="sc num">${x.score}</b>
       <div><div>${nlink(x.code, x.name)}${newsIcon(x.name)} ${pct(x.rate, 1)} <span class="mu num">${won(x.amt)}</span>${x.th ? ` <span class="mu">· ${esc(x.th)}</span>` : ""}</div>
       <div class="tg2">${tag(x.f.kq, "코스닥")}${tag(x.f.vr, `대금 ${x.x.vr?.toFixed(1)}배`)}${tag(x.f.mid, "등락 5~20%")}${tag(x.f.low, `종가 위치 ${Math.round(x.x.pos * 100)}%`)}${tag(x.f.wick, "윗꼬리")}${tag(x.f.hiC, "고가 마감 −2", "hot")}${tag(x.f.vr10, "대금 10배↑ −2", "hot")}${tag(x.f.hot, "과열 −2", "hot")}

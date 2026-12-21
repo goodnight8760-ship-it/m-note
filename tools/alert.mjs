@@ -1,6 +1,7 @@
 // 시장경보(거래소 시장조치 공시): 투자주의·투자경고(지정예고 포함)·투자위험·단기과열·매매정지 → alert-data/alert.json
-// KIND '오늘의 공시'를 최근 15거래일 날짜별로 읽어 시장조치 제목만 골라냄. 종목코드는 KIND 상장법인 목록으로 이름 → 코드.
-// a[code] = { name, now: 현재 상태(예고·경고·위험·단기과열·주의 중 가장 최근), until: 예고 유효 끝(추정), list: [[날짜, 종류, 제목]] }
+// KIND '오늘의 공시'를 최근 30거래일 날짜별로 읽어 시장조치 제목만 골라냄. 종목코드는 KIND 상장법인 목록으로 이름 → 코드.
+// a[code] = { name, code, list: [[날짜, 종류, 제목, 예고면 유효 끝 날짜]] } — 그날 상태 계산은 radar.js Radar.alertOf
+// 지정예고 유효 끝 = 예고일 다음 거래일부터 10거래일(12/17 예고 → 1/5, 참고 페이지와 같음)
 import { pushFiles, readJson, kstNow, kstStr } from "./lib.mjs";
 
 const PROBE = !!process.env.PROBE;
@@ -24,14 +25,14 @@ const HOLI = new Set(["2026-12-25", "2026-12-31", "2027-01-01", "2027-02-08", "2
 const isBiz = (d) => { const w = new Date(d + "T00:00:00Z").getUTCDay(); return w > 0 && w < 6 && !HOLI.has(d); };
 const addBiz = (d, n) => { let x = new Date(d + "T00:00:00Z"); while (n > 0) { x = new Date(x.getTime() + 864e5); if (isBiz(x.toISOString().slice(0, 10))) n--; } return x.toISOString().slice(0, 10); };
 const today = kstNow().toISOString().slice(0, 10);
-const days = []; for (let x = new Date(today + "T00:00:00Z"); days.length < 15; x = new Date(x.getTime() - 864e5)) { const d = x.toISOString().slice(0, 10); if (isBiz(d)) days.push(d); }
+const days = []; for (let x = new Date(today + "T00:00:00Z"); days.length < 30; x = new Date(x.getTime() - 864e5)) { const d = x.toISOString().slice(0, 10); if (isBiz(d)) days.push(d); }
 
 // 시장조치 종류(제목 기준). 순서 중요: 해제·예고를 먼저 봄
 const KIND = [
   [/투자경고종목\s*지정\s*해제|투자경고종목\s*해제/, "경고해제"], [/투자위험종목\s*지정\s*해제|투자위험종목\s*해제/, "위험해제"], [/단기과열종목\s*지정\s*해제|단기과열.*해제/, "과열해제"],
   [/투자경고종목\s*지정\s*예고|투자경고.*지정예고/, "경고예고"], [/투자위험종목\s*지정\s*예고|투자위험.*지정예고/, "위험예고"], [/단기과열종목\s*지정\s*예고|단기과열.*예고/, "과열예고"],
   [/투자위험종목\s*지정/, "위험"], [/투자경고종목\s*지정/, "경고"], [/단기과열종목\s*지정/, "단기과열"],
-  [/투자주의\s*환기/, "주의환기"], [/투자주의종목/, "주의"], [/매매거래\s*정지|거래정지/, "정지"],
+  [/투자주의\s*환기/, "주의환기"], [/투자주의종목/, "주의"], [/매매거래\s*정지\s*예고/, "정지"], // 주권매매거래정지(병합·합병 등 회사 사유)는 뺌
 ];
 const rows = [];
 for (const d of days) {
@@ -49,7 +50,8 @@ for (const d of days) {
     // 회사명 칸: 제목이 아닌 칸 중 시간(HH:MM)·제출인 제외
     const name = T.find((x, i) => x && x !== title && !/^\d{1,2}:\d{2}$/.test(x) && !/거래소|코스닥시장본부|유가증권시장본부|^\d+$/.test(x) && i < T.indexOf(title));
     const time = T.find((x) => /^\d{1,2}:\d{2}$/.test(x)) || "";
-    if (name) { rows.push([d, time, name.replace(/^(유|코|넥|K|Y)\s+/, ""), kind, title]); hit++; }
+    const pref = title.match(/\(([^()]*우[A-Z]?)\)\s*$/)?.[1]; // 우선주는 제목 끝 괄호에 이름
+    if (name) { rows.push([d, time, pref || name.replace(/^(유|코|넥|K|Y)\s+/, ""), kind, title]); hit++; }
   }
   console.log(d, "공시", trs.length, "시장조치", hit);
   if (PROBE && d === days[0]) { console.log(html.slice(0, 1500)); const i = html.search(/투자경고|투자주의|단기과열/); console.log("샘플:", i >= 0 ? html.slice(Math.max(0, i - 1500), i + 500) : "없음"); }
@@ -70,16 +72,10 @@ for (const [d, time, name, kind, title] of rows.sort((x, y) => (x[0] + x[1]).loc
   const k = code || "N:" + name, o = a[k] ||= { name, code, list: [] };
   o.list.push([d, kind, title]);
 }
-// 현재 상태: 가장 최근 조치. 해제면 없음. 예고는 10거래일 지나면 만료(추정)
-for (const o of Object.values(a)) {
-  const last = o.list[o.list.length - 1], [d, kind] = last;
-  if (/해제/.test(kind)) { o.now = null; continue; }
-  if (/예고/.test(kind)) { o.until = addBiz(d, 10); o.now = o.until >= today ? kind : null; }
-  else if (kind === "주의" || kind === "주의환기" || kind === "정지") o.now = d === today || d === days[1] ? kind : null; // 투자주의·정지는 하루짜리로 봄
-  else o.now = kind; // 경고·위험·단기과열은 해제 공시 전까지 유지
-  o.since = d;
-}
-const cur = Object.values(a).filter((o) => o.now);
-console.log("현재 경보", cur.length, cur.slice(0, 15).map((o) => `${o.name}:${o.now}${o.until ? "~" + o.until : ""}`).join(", "));
+// 예고(지정예고·해제 및 재지정 예고)는 10거래일 유효
+for (const o of Object.values(a)) for (const x of o.list) if ((/예고/.test(x[1]) && x[1] !== "정지") || (/해제/.test(x[1]) && /재지정\s*예고/.test(x[2]))) x.push(addBiz(x[0], 10));
+await import("../radar.js");
+const cur = Object.values(a).map((o) => [o, globalThis.Radar.alertOf({ a }, o.code || "N:" + o.name, today)]).filter(([, s]) => s);
+console.log("현재 경보", cur.length, cur.slice(0, 20).map(([o, s]) => `${o.name}:${s.label}`).join(", "));
 if (!rows.length && !PROBE) { const prev = await readJson("alert-data", "alert.json"); if (prev) { console.log("이번엔 0건 → 지난 기록 유지"); process.exit(0); } }
 if (!PROBE) pushFiles("alert-data", { "alert.json": { date: today, updated: kstStr(), days: [days[days.length - 1], days[0]], a } });
