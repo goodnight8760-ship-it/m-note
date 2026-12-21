@@ -692,7 +692,7 @@
     return close && nx ? { r: (nx / close - 1) * 100, t } : null;
   }
   // 🚨 시장경보 상자(투자경고·위험·단기과열 지정/예고, 매매정지 예고, 투자주의)
-  const alBox = (al) => al ? `<div class="alb${al.heavy ? "" : " lt"}">🚨 ${esc(al.label)}${al.heavy ? " · 종배 0점" : ""}</div>` : "";
+  const alBox = (al, zero) => al ? `<div class="alb${al.heavy ? "" : " lt"}">🚨 ${esc(al.label)}${zero && al.heavy ? " · 탑다운 0점" : ""}</div>` : "";
   const alNow = (code) => { once("alert", "alert-data", "alert.json", { a: {} }); return S.alert && S.day ? Radar.alertOf(S.alert, code, S.day.date) : null; };
   function topCard() {
     once("hist", "history-data", "history.json", { days: {} });
@@ -718,7 +718,7 @@
         <div>${nlink(x.code, x.name)}${newsIcon(x.name)} <span class="mu">${esc(x.th)}</span> <span class="r"><span class="pill ${GRADE[x.grade]}">${x.grade} ${x.score}점</span></span></div>
         <div class="sub">${pct(x.rate)} · 대금 ${won(x.amt)}${x.inRank > 0 ? ` · 테마 안 등락 ${x.inRank}위` : ""}${x.am != null ? ` · 10시 ${pct(x.am)}` : ""}${x.hiGap != null ? ` · 고가 대비 ${(+x.hiGap).toFixed(1)}%` : ""}${a ? ` · 애프터 ${pct(a.r)} <span class="mu">(${esc(a.t)})</span>` : ""}</div>
         <div class="tg2">${TOPIT.map(([k, n]) => x.it[k] == null ? "" : `<span class="pill ${x.it[k] ? "ok" : "off"}">${n}</span>`).join("")}${TOPBD.filter(([k]) => x.bd[k]).map(([, n]) => `<span class="pill hot">${n} −1</span>`).join("")}${x.both ? '<span class="pill">외인·기관 동반 매수</span>' : ""}</div>
-        ${alBox(x.al)}
+        ${alBox(x.al, true)}
         ${x.ev?.length ? `<div class="sub">📅 ${x.ev.map((e) => `${esc(fmtD(e.date))} ${esc(e.title)}`).join(" · ")}</div>` : ""}</div></div>`;
     }).join("");
     return head + `<div class="card jbc">
