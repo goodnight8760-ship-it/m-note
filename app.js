@@ -715,6 +715,22 @@
   const TOPIT = [["kUp", "코스피 종가≥시가"], ["dual", "시장 쌍끌이"], ["us", "美 선물 양호"], ["lead1", "상위 2 테마"], ["rk", "테마 안 1~2위·대장"], ["inst", "기관 순매수"], ["strong", "+5%↑"], ["near", "강한 마감"], ["am", "장초반 유입"]];
   const TOPBD = [["wick", "윗꼬리"], ["hot", "과열"], ["vr10", "대금 10배↑"]];
   const GRADE = { "최우선": "g1", "후보": "g2", "약함": "g3" };
+  // 비중 안내(참고 페이지 운영 원칙 12/19): 시장 좋고 대형주면 크게 · 시장 나쁘거나 헷지 섹터면 적게 · 손절은 보통 −3~4%
+  // 헷지 섹터 = 12월 하락일에도 버틴 테마(notes/rotation.md): 지수와 따로 움직이지만 아침 단기 변동성이 커서 비중을 싣지 않음
+  const HEDGE = /가상자산|초전도|핵융합|보안|양자/;
+  const BIG = 10000; // 시가총액 1조(억 단위)↑ = 대형주
+  function sizing(x, bad) {
+    const cap = S.ref?.r?.[x.code]?.[7], big = cap != null ? cap >= BIG : null, hedge = HEDGE.test(x.th || "");
+    const [cls, txt, why] = bad ? ["off", "비중 적게", "시장 약세 → 관심종목·다음날 눌림"] : hedge ? ["off", "비중 적게", "헷지 섹터 · 아침 변동 큼"]
+      : big ? ["g1", "비중 크게", "시장 양호 + 대형주"] : ["g2", "비중 보통", big == null ? "시총 정보 없음" : "중소형주"];
+    return `<span class="pill ${cls}" title="${esc(why)}">${txt}</span> <span class="sub">${esc(why)}${cap != null ? ` · 시총 ${won(cap)}` : ""} · 손절 ${big && !bad ? "−4%" : "−3%"}</span>`;
+  }
+  const RULEBOX = `<details class="card tpd"><summary><b>운영 원칙</b> <span class="sub">참고 페이지 12/19 수정판 요약</span></summary><div class="sub" style="line-height:1.7">
+    · <b>순서</b>: 시장 → 섹터 → 종목. 종목·차트만 보지 않음<br>
+    · <b>시장이 나쁠 때</b>(미국 선물 하락·국내 지수 약세): 종가베팅 대신 관심종목만 등록하고 다음날 눌림에서 잡기. 개별주·헷지 섹터는 지수와 따로 갈 수 있지만 시장 관심을 온몸으로 받을 때만<br>
+    · <b>손절</b>: 보통 −3~4% 빠지면 비중을 줄이거나 정리. 종가베팅은 확률로 먹는 매매<br>
+    · <b>비중</b>: 시장 좋고 대형주일 때 크게, 시장 나쁘고 헷지주가 대세일 때 적게. 헷지 섹터엔 강하게 싣지 않음(아침 변동성)<br>
+    · 아래 '매도 규칙 시뮬레이션'에 −3%·−4% 손절 규칙 성적이 쌓입니다.</div></details>`;
   // NXT 애프터: 15:30 정규장 종가 대비 넥스트 최신가 (%)
   function nxAft(code) {
     const sn = snaps(); let close = null, nx = null, t = null;
@@ -751,6 +767,7 @@
         <div>${nlink(x.code, x.name)}${newsIcon(x.name)} <span class="mu">${esc(x.th)}</span> <span class="r"><span class="pill ${GRADE[x.grade]}">${x.grade} ${x.score}점</span></span></div>
         <div class="sub">${pct(x.rate)} · 대금 ${won(x.amt)}${x.inRank > 0 ? ` · 테마 안 등락 ${x.inRank}위` : ""}${x.am != null ? ` · 10시 ${pct(x.am)}` : ""}${x.hiGap != null ? ` · 고가 대비 ${(+x.hiGap).toFixed(1)}%` : ""}${a ? ` · 애프터 ${pct(a.r)} <span class="mu">(${esc(a.t)})</span>` : ""}</div>
         <div class="tg2">${TOPIT.map(([k, n]) => x.it[k] == null ? "" : `<span class="pill ${x.it[k] ? "ok" : "off"}">${n}</span>`).join("")}${TOPBD.filter(([k]) => x.bd[k]).map(([, n]) => `<span class="pill hot">${n} −1</span>`).join("")}${x.both ? '<span class="pill">외인·기관 동반 매수</span>' : ""}</div>
+        <div>${sizing(x, T.bad)}</div>
         ${alBox(x.al, true)}
         ${x.ev?.length ? `<div class="sub">📅 ${x.ev.map((e) => `${esc(fmtD(e.date))} ${esc(e.title)}`).join(" · ")}</div>` : ""}</div></div>`;
     }).join("");
@@ -759,7 +776,7 @@
       ${T.bad ? `<div class="tpb">⚠️ ${esc((T.why || []).join(", ") || "시장 약세")} → <b>종가베팅 조심</b>. 관심종목만 등록하고 내일 <b>눌림</b>에서 잡는 방법도 있습니다.</div>` : '<div class="tpg">시장 양호 → 종가 매수 가능한 날</div>'}
       <div class="sub" style="margin:6px 0">주도 섹터: ${T.themes.map((g) => `<b>${esc(g.name)}</b> ${pct(g.avg)}`).join(" · ") || "-"}</div>
       ${rows || '<div class="mu" style="padding:8px 0">조건에 맞는 종목이 없습니다</div>'}
-      <div class="sub" style="margin-top:6px">초록 = 맞는 항목(+1, 최고 9점: 시장 3 · 섹터 2 · 종목 4) · 빨강 = 감점(각 −1). 강한 마감 = 고가 대비 −5% 이내, 장초반 유입 = 10시에 이미 +3%↑. 테마 대장 = 상위 2개 테마의 대금 1위. 최우선 = 1위이면서 4점↑ · 후보 3점↑ · 약함 2점↓. 대상 = 대금 상위 5개 테마 + 그 밖에 +10%↑ 오른 종목, 대금 300억↑ · +2%~상한가 미만. 🚨 = 거래소 시장조치 공시(투자경고·위험·단기과열 지정 또는 지정예고 중이면 0점, 매매정지 예고·투자주의는 표시만). 지정예고 기간은 예고 다음 거래일부터 10거래일로 계산. 애프터 = 15:30 종가 대비 넥스트 가격. 참고용이며 수익을 보장하지 않습니다.</div></div>` + recent;
+      <div class="sub" style="margin-top:6px">초록 = 맞는 항목(+1, 최고 9점: 시장 3 · 섹터 2 · 종목 4) · 빨강 = 감점(각 −1). 강한 마감 = 고가 대비 −5% 이내, 장초반 유입 = 10시에 이미 +3%↑. 테마 대장 = 상위 2개 테마의 대금 1위. 최우선 = 1위이면서 4점↑ · 후보 3점↑ · 약함 2점↓. 대상 = 대금 상위 5개 테마 + 그 밖에 +10%↑ 오른 종목, 대금 300억↑ · +2%~상한가 미만. 🚨 = 거래소 시장조치 공시(투자경고·위험·단기과열 지정 또는 지정예고 중이면 0점, 매매정지 예고·투자주의는 표시만). 지정예고 기간은 예고 다음 거래일부터 10거래일로 계산. 애프터 = 15:30 종가 대비 넥스트 가격. 참고용이며 수익을 보장하지 않습니다.</div></div>` + RULEBOX + recent;
   }
   // ══ 수급 잔류: 최근 종배 후보 중 오늘도 외인+기관 돈이 남아 있는 종목(15:30 종가 기준, 상위 3) ══
   function resCard() {

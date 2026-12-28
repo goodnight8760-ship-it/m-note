@@ -1,5 +1,5 @@
 // 종배 점수용 기준값(매일 아침 1번): 전 종목 Yahoo 일봉 → ref-data/ref.json
-// r[code] = [시장 KS/KQ, 20일 평균 거래대금(억), 최근 19일 종가 합, 5거래일 전 종가, 1·2·3거래일 전 종가]
+// r[code] = [시장 KS/KQ, 20일 평균 거래대금(억), 최근 19일 종가 합, 5거래일 전 종가, 1·2·3거래일 전 종가, 시가총액(억, 네이버·없으면 null)]
 // 장중엔 오늘 값과 합쳐서: 대금 배수 = 오늘 대금 / 20일 평균, 20일선 = (19일 합 + 현재가)/20, 5일 상승률 = 현재가 / 5일 전 종가
 import { pushFiles, readJson, kstNow, kstStr } from "./lib.mjs";
 
@@ -45,4 +45,17 @@ await Promise.all(Array.from({ length: 8 }, async () => {
 }));
 console.log("기준값", Object.keys(out).length);
 if (Object.keys(out).length < 1000) process.exit(1);
+// 시가총액(억): 비중 판단(대형주)용. 네이버 모바일 시총 목록, 실패하면 비워 둠
+const cap = {};
+for (const mk of ["KOSPI", "KOSDAQ"]) {
+  for (let p = 1; p <= 40; p++) {
+    try {
+      const j = await (await fetch(`https://m.stock.naver.com/api/stocks/marketValue/${mk}?page=${p}&pageSize=100`, UA)).json();
+      for (const x of j.stocks || []) { const v = +String(x.marketValue || "").replace(/,/g, ""); if (v) cap[x.itemCode] = v; }
+      if (!j.stocks?.length || p * 100 >= j.totalCount) break;
+    } catch (e) { console.log("시총 실패", mk, p, e.message); break; }
+  }
+}
+console.log("시총", Object.keys(cap).length);
+for (const [c, v] of Object.entries(out)) { while (v.length < 7) v.push(null); v[7] = cap[c] ?? null; }
 pushFiles("ref-data", { "ref.json": { date: today, updated: kstStr(), r: out } });
