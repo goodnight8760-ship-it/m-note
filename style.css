@@ -189,14 +189,20 @@ details>summary{cursor:pointer;font-weight:700}
 #ov .box{background:var(--bg);border:1px solid var(--line);border-radius:18px;max-width:780px;margin:0 auto;padding:16px}
 .foot{max-width:1280px;margin:10px auto 0;padding:18px 24px 40px;font-size:12px;color:var(--mu);border-top:1px solid var(--line)}
 
+#more{display:none}
 @media(max-width:760px){
-  .hd{padding:12px 14px 8px}.logo .mk{width:34px;height:34px}.logo small{display:none}.logo b{font-size:18px}
+  .hd{padding:calc(12px + env(safe-area-inset-top)) 14px 8px}#ov{padding-top:calc(24px + env(safe-area-inset-top))}.logo .mk{width:34px;height:34px}.logo small{display:none}.logo b{font-size:18px}
   .hd .act .hb,.hd .act .st{display:none}.hd .act .ib{width:32px;height:32px}
   .tk{padding:0 14px}.tkb .lb{padding-right:8px}
   .tabs{display:none}
   .bn{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--card);border-top:1px solid var(--line);border-radius:18px 18px 0 0;box-shadow:0 -4px 18px rgba(0,0,0,.08);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
   .bn button{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;font-weight:700;color:var(--mu);padding:4px 0}
   .bn button.on{color:var(--tx)}.bn button.on svg{color:var(--br)}
+  .bn button{min-width:0;white-space:nowrap;letter-spacing:-.6px}
+  #more:not([hidden]){display:block;position:fixed;inset:0;z-index:19;background:rgba(0,0,0,.35)}
+  #more .ms{position:absolute;left:0;right:0;bottom:0;background:var(--card);border-radius:18px 18px 0 0;padding:14px 14px calc(84px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  #more button{display:flex;flex-direction:column;align-items:center;gap:6px;padding:16px 4px;border-radius:14px;background:var(--soft);font-weight:700}
+  #more button.on{color:var(--br);background:var(--brs)}
   main{padding:12px 12px 100px}.foot{padding-bottom:100px}
   .rkl{grid-template-columns:1fr}.ntc .its{grid-template-columns:1fr}
   .cmp .row{grid-template-columns:1fr auto auto;gap:8px}.cmp .row .th{grid-column:1/-1;font-size:12px;color:var(--mu)}.cmp .row .hi{display:none}

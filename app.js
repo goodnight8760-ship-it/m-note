@@ -35,17 +35,28 @@
   };
   IC.inv = '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="8" cy="7" r="3.2"/><circle cx="16.5" cy="8" r="2.7"/><path d="M2 19c0-3.3 2.7-6 6-6s6 2.7 6 6v1H2zM14.6 20v-1c0-1.9-.7-3.6-1.9-4.9A5 5 0 0 1 22 17v3z"/></svg>';
   const MAIN = [["brief", "1분시황"], ["flow", "지수·수급"], ["inv", "외인·기관"], ["news", "당일뉴스"], ["radar", "주도테마"], ["events", "일정이슈"]];
+  // 휴대폰 하단 '더보기'에 들어가는 화면(PC는 위쪽 버튼)
+  IC.pattern = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l5-6 4 3 8-9M15 5h5v5"/></svg>';
+  IC.watch = '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5-5.9-3.1-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z"/></svg>';
+  IC.dart = '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M6 2h8l5 5v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zm7 1.8V8h4.2zM8 12v2h8v-2zm0 4v2h8v-2z"/></svg>';
+  IC.more = '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="19" cy="12" r="2.2"/></svg>';
+  const MORE = [["pattern", "수급패턴"], ["watch", "관심종목"], ["dart", "주요 공시"]];
   const TABS = ["brief", "flow", "inv", "news", "radar", "events", "pattern", "watch", "dart"];
   const ALIAS = { home: "events" };
   const fromHash = () => { const h = location.hash.slice(1); return TABS.includes(h) ? h : ALIAS[h] || null; };
   const S = { tab: fromHash() || "brief", day: null, themes: {}, tIdx: null, follow: true, hist: null, news: null, dart: null, mkt: null,
     ym: today().slice(0, 7), sel: null, dartKind: "전체", dartMin: true, nLabel: [], nSort: "count", nOpen: {}, mk: "k", rkBy: "rate", rdBy: "sum", tkOpen: false, tkI: 0, macMore: false };
   $("#tabs").innerHTML = MAIN.map(([k, n]) => `<button data-tab="${k}">${IC[k]}${n}</button>`).join("");
-  $("#bn").innerHTML = MAIN.map(([k, n]) => `<button data-tab="${k}">${IC[k].replace(/18/g, "22")}${n}</button>`).join("");
-  const go = (t) => { S.tab = t; if (location.hash.slice(1) !== t) location.hash = t; render(); scrollTo(0, 0); };
+  const big = (k) => IC[k].replace('width="18" height="18"', 'width="22" height="22"');
+  $("#bn").innerHTML = MAIN.map(([k, n]) => `<button data-tab="${k}">${big(k)}${n}</button>`).join("") + `<button id="moreB" aria-expanded="false" aria-controls="more">${big("more")}더보기</button>`;
+  $("#more").innerHTML = `<div class="ms">${MORE.map(([k, n]) => `<button data-tab="${k}">${big(k)}${n}</button>`).join("")}</div>`;
+  const setMore = (open) => { $("#more").hidden = !open; $("#moreB").setAttribute("aria-expanded", open); };
+  $("#moreB").onclick = () => setMore($("#more").hidden);
+  $("#more").onclick = (e) => { if (e.target.id === "more") setMore(false); };
+  const go = (t) => { setMore(false); S.tab = t; if (location.hash.slice(1) !== t) location.hash = t; render(); scrollTo(0, 0); };
   document.querySelectorAll("[data-tab]").forEach((b) => b.onclick = () => go(b.dataset.tab));
-  window.addEventListener("hashchange", () => { const h = fromHash(); if (h && h !== S.tab) { S.tab = h; render(); } });
-  $("#dark").onclick = () => { const d = document.documentElement, n = d.dataset.theme === "dark" ? "light" : "dark"; d.dataset.theme = n; LS.set("sn.theme", n); };
+  window.addEventListener("hashchange", () => { const h = fromHash(); if (h && h !== S.tab) { setMore(false); S.tab = h; render(); } });
+  $("#dark").onclick = () => { const d = document.documentElement, n = d.dataset.theme === "dark" ? "light" : "dark"; d.dataset.theme = n; LS.set("sn.theme", n); $("meta[name=theme-color]").content = n === "dark" ? "#0e1118" : "#f4f3ef"; };
 
   // ── 데이터 ──
   async function loadLive() {
@@ -72,14 +83,36 @@
     if (v?.items) S.tg = v;
   }
   async function loadMarket() { const m = await Data.get("market-data", "market.json"); if (m) S.mkt = m; }
+  const ONCE = {};
   const once = (key, branch, path, empty) => {
+    ONCE[key] = [branch, path];
     if (S[key] || S[key + "P"]) return;
     S[key + "P"] = Data.get(branch, path).then((v) => { S[key] = v || empty; S[key + "P"] = null; render(true); });
   };
   async function tick() {
     await Promise.all([loadLive(), loadMarket(), loadAuto(), loadTg()]);
+    S.tickAt = Date.now();
     render(true);
   }
+  // 앱(홈 화면 아이콘)으로 돌아왔을 때 바로 최신으로. 5분 넘게 떠나 있었으면 뉴스·공시 등 한 번만 받는 파일도 다시 받음
+  let awayAt = 0, resuming = false;
+  async function resume(retry = true) {
+    if (resuming || document.hidden) return;
+    const away = awayAt ? Date.now() - awayAt : 0, stale = Date.now() - (S.tickAt || 0) > 15e3;
+    if (!stale) { awayAt = 0; return; }
+    resuming = true;
+    let ok = true;
+    try {
+      if (away > 300e3) await Promise.all(Object.entries(ONCE).map(async ([k, [b, p]]) => { const v = await Data.get(b, p); if (v) S[k] = v; }));
+      if (S.follow) await tick(); else render(true);
+      awayAt = 0;
+    } catch { ok = false; }
+    resuming = false;
+    if (!ok && retry) setTimeout(() => resume(false), 3000); // 켜진 직후 통신이 아직 안 붙은 경우
+  }
+  document.addEventListener("visibilitychange", () => { if (document.hidden) awayAt = awayAt || Date.now(); else resume(); });
+  window.addEventListener("pageshow", (e) => { if (e.persisted) resume(); });
+  window.addEventListener("online", () => resume());
   setInterval(() => { S.tkI++; ticker(); }, 3500);
 
   // ── 공통 계산 ──
@@ -1207,6 +1240,7 @@
     // 자동 새로고침 때 입력 중이면 건드리지 않음
     if (auto === true && document.activeElement?.matches("textarea, input[type=search], input[type=text], input[type=range]")) return;
     document.querySelectorAll("[data-tab]").forEach((b) => b.classList.toggle("on", b.dataset.tab === S.tab));
+    $("#moreB").classList.toggle("on", MORE.some(([k]) => k === S.tab));
     status(); ticker();
     const f = { brief, flow, inv, news, radar, events, pattern, watch, dart }[S.tab] || brief;
     const y = scrollY; main.innerHTML = f(); if (auto === true) scrollTo(0, y);
