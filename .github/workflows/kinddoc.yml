@@ -1,0 +1,23 @@
+name: KIND 공시 원문(수동)
+on:
+  workflow_dispatch:
+    inputs:
+      name: { description: "종목명", required: true }
+      date: { description: "공시일 YYYY-MM-DD (쉼표로 여러 개)", required: true }
+      kw: { description: "제목 키워드", required: false, default: "" }
+permissions:
+  contents: read
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node tools/kinddoc.mjs
+        env:
+          NAME: ${{ github.event.inputs.name }}
+          DATE: ${{ github.event.inputs.date }}
+          KW: ${{ github.event.inputs.kw }}
